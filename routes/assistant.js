@@ -31,7 +31,7 @@ function model() { return getSetting('gemini_model', process.env.GEMINI_MODEL ||
 const ALLOWED_TABLES = [
   'trucks', 'drivers', 'trips', 'fuel_expenses', 'maintenance_records', 'other_expenses',
   'driver_advances', 'subcontractors', 'subcontractor_trips', 'truck_assignments',
-  'port_sheets', 'port_exit_rows', 'fleet_documents'
+  'port_sheets', 'port_exit_rows', 'fleet_documents', 'containers', 'shipping_lines', 'container_events'
 ];
 const FORBIDDEN = /\b(insert|update|delete|drop|alter|create|attach|detach|pragma|vacuum|reindex|analyze|begin|commit|rollback|savepoint|release|load_extension)\b/i;
 
@@ -56,6 +56,11 @@ truck_assignments(id, truck_code = trucks.code, driver_id, start_date, end_date 
 port_sheets(id, sheet_no, sheet_date, port, agent_name, status 'brouillon'|'soumis'|'valide')  -- fiches de sortie port
 port_exit_rows(id, sheet_id, exit_time, truck_code, is_external, external_company, driver_id, driver_name, bl_number, container_number, container_size '20'|'40', client_name, destination, frais_route = frais de route remis par l'agent, avance, carburant (anciennes fiches), status 'en_attente'|'a_corriger'|'importe'|'rejete')
 fleet_documents(id, entity_type 'truck'|'driver', entity_id, doc_type, doc_name, issue_date, expiry_date, amount_fcfa)  -- assurance, visite technique, permis...
+shipping_lines(id, name, free_days_20, free_days_40 = jours de franchise, rate_20, rate_40 = tarif détention FCFA/jour, depots)
+containers(id, port_row_id, container_number, container_size, bl_number, shipping_line_id = shipping_lines.id, client_name, destination, truck_code, driver_id, driver_name, exit_date = sortie du port (jour 1), free_days, status 'en_route'|'chez_client'|'decharge'|'vide_retour'|'restitue'|'annule', delivered_at, unloaded_at, empty_at, returned_at = vide rendu, return_depot, eir_number, invoice_amount = détention facturée, responsibility 'client'|'chauffeur'|'societe'|'compagnie', recharge_status 'a_refacturer'|'refacture'|'paye')
+  -> dernier jour gratuit = date(exit_date, '+' || (free_days-1) || ' day') ; en cours = status NOT IN ('restitue','annule')
+  -> jours de détention = max(0, julianday(COALESCE(returned_at, date('now'))) - julianday(dernier jour gratuit))
+container_events(id, container_id, event, event_date, detail)  -- historique du conteneur
 `;
 
 function dateContext() {

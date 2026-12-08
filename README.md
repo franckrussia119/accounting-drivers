@@ -6,6 +6,23 @@ Conçue avec une interface moderne inspirée des applications Fintech, 100% en F
 
 ---
 
+## Nouveautés v4.33 : détention conteneurs
+
+**Le compteur démarre quand l'agent au port enregistre la sortie sur sa fiche.** Date de sortie = date de la fiche = jour 1 de franchise. Le bureau n'a rien à faire pour lancer le compteur ; l'import en voyage rattache seulement le voyage au conteneur.
+
+- **Premier réglage (bureau)** : Détention → « Compagnies et franchises ». Pour chaque compagnie : jours de franchise 20'/40', tarif de détention par jour, dépôts de retour, préfixes des conteneurs (MSCU → MSC…). Valeurs par défaut : 10 jours de franchise, alerte 2 jours avant. Les tarifs sont vides au départ : tant qu'ils ne sont pas saisis, le coût estimé reste à 0.
+- **Appli de l'agent** :
+  - la compagnie est reconnue automatiquement à partir du numéro de conteneur ; le formulaire affiche la franchise et la date limite avant même l'enregistrement ;
+  - chaque sortie affiche son compteur (J-5, dernier jour, + 2 jours de détention) ;
+  - nouvel onglet **Conteneurs** : en retard, aujourd'hui, bientôt, tous dehors, rendus ; étapes « chez le client », « déchargé », « vide en retour » ;
+  - **« Vide restitué »** : photo de l'EIR **obligatoire**, numéro d'EIR, dépôt, date. Sans EIR, le compteur continue.
+- **Bureau** : menu **Détention** avec badge, compteurs cliquables, liste triée par urgence, fiche complète de chaque conteneur (parcours, photo de l'EIR, historique), franchise négociée (motif obligatoire), facture réelle, responsable du retard, refacturation client, **retenue sur le compte du chauffeur** (crée une avance à rembourser), rapport par client / chauffeur / compagnie / mois, temps de déchargement par client, exports Excel.
+- **Notifications** (bureau + agent qui a saisi la sortie) : 2 jours avant la fin de franchise, le dernier jour, puis chaque jour de détention ; résumé chaque matin à 7 h au bureau. Jamais la nuit (7 h – 20 h).
+- **Règles automatiques** : ligne rejetée → suivi annulé (reprend si la ligne est remise en attente) ; ligne supprimée → suivi supprimé ; date de fiche corrigée → date de sortie corrigée ; changement de franchise d'une compagnie → conteneurs en cours recalculés (sauf franchise négociée).
+- **Installation** : à la première mise en route, les sorties avec conteneur des 30 derniers jours sont mises en suivi. Le superadmin clôture celles déjà rendues avec « Clôture sans photo… » (motif obligatoire).
+- **Photos EIR** : rangées dans `data/eir/`, à côté de la base, donc sur le volume persistant : elles survivent aux redéploiements. Elles ne s'affichent qu'aux utilisateurs connectés.
+- **Assistant IA** : il connaît les tables `containers` et `shipping_lines` (« quels conteneurs expirent cette semaine ? »).
+
 ## Nouveautés v4.32 : application de l'agent au port
 
 **Important : le site doit être servi en HTTPS** (c'est le cas avec Coolify et un nom de domaine). Sans HTTPS, les téléphones refusent l'installation et les notifications.

@@ -1,0 +1,96 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   YM-TRANSIT v4.33 — Détention conteneurs (bureau)
+   ═══════════════════════════════════════════════════════════════════════ */
+.det-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-bottom: 1px solid var(--border-color); }
+.det-kpis button { all: unset; box-sizing: border-box; cursor: pointer; padding: .85rem 1.1rem; border-right: 1px solid var(--border-color); position: relative; }
+.det-kpis button:last-child { border-right: 0; }
+.det-kpis button:hover { background: var(--bg-subtle); }
+.det-kpis button:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
+.det-kpis button.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: var(--primary); }
+.det-kpis b { display: block; font-family: var(--font-mono); font-size: 1.35rem; color: var(--text-main); line-height: 1.15; }
+.det-kpis span { font-size: .74rem; color: var(--text-muted); }
+.det-kpis small { display: block; font-size: .72rem; color: var(--text-muted); margin-top: .1rem; font-family: var(--font-mono); }
+.det-kpis .r b { color: var(--danger-text); }
+.det-kpis .a b { color: var(--warning-text, var(--primary-text)); }
+.det-kpis .g b { color: var(--success-text); }
+@media (max-width: 1000px) { .det-kpis { grid-template-columns: repeat(3, 1fr); } .det-kpis button:nth-child(3) { border-right: 0; } .det-kpis button:nth-child(-n+3) { border-bottom: 1px solid var(--border-color); } }
+
+.det-note { display: flex; gap: .6rem; align-items: flex-start; margin: 0 1.1rem .9rem; padding: .7rem .9rem; border-radius: 10px; font-size: .84rem; background: var(--warning-light); color: var(--warning-text, var(--primary-text)); border: 1px solid rgba(245,158,11,.3); }
+.det-note button { margin-left: auto; }
+
+.det-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.det-table th { text-align: left; font-size: .72rem; font-weight: 800; color: var(--text-muted); padding: .6rem .8rem; border-bottom: 1px solid var(--border-color); white-space: nowrap; background: var(--bg-subtle); position: sticky; top: 0; }
+.det-table td { padding: .65rem .8rem; border-bottom: 1px solid var(--border-color); vertical-align: middle; color: var(--text-main); }
+.det-table tbody tr { cursor: pointer; }
+.det-table tbody tr:hover td { background: var(--bg-subtle); }
+.det-table .n { text-align: right; white-space: nowrap; }
+.det-table td.n { font-family: var(--font-mono); }
+.det-table .mono { font-family: var(--font-mono); font-weight: 700; letter-spacing: .02em; }
+.det-table .sub { display: block; color: var(--text-muted); font-size: .76rem; margin-top: .1rem; }
+.det-scroll { overflow-x: auto; max-height: 68vh; }
+
+.det-count { display: inline-grid; place-items: center; min-width: 4.4rem; padding: .3rem .5rem; border-radius: 9px; font-weight: 800; font-size: .8rem; white-space: nowrap; font-family: var(--font-mono); }
+.det-count.ok { background: var(--bg-subtle); color: var(--text-main); border: 1px solid var(--border-color); }
+.det-count.bientot { background: var(--warning-light); color: var(--warning-text, var(--primary-text)); }
+.det-count.aujourdhui { background: var(--danger); color: #fff; }
+.det-count.depasse { background: var(--danger-light); color: var(--danger-text); }
+.det-count.rendu_ok { background: var(--success-light); color: var(--success-text); }
+.det-count.rendu_retard { background: var(--danger-light); color: var(--danger-text); }
+.det-count.annule { background: var(--bg-subtle); color: var(--text-muted); }
+
+.det-tag { display: inline-block; font-size: .7rem; font-weight: 800; padding: .12rem .45rem; border-radius: 6px; background: var(--bg-subtle); color: var(--text-muted); border: 1px solid var(--border-color); margin-left: .3rem; }
+.det-tag.red { background: var(--danger-light); color: var(--danger-text); border-color: transparent; }
+.det-tag.green { background: var(--success-light); color: var(--success-text); border-color: transparent; }
+.det-tag.amber { background: var(--warning-light); color: var(--warning-text, var(--primary-text)); border-color: transparent; }
+
+/* Fiche conteneur */
+.v4-modal .box.det-wide { width: min(1000px, 96vw); max-width: none; }
+.det-hero { display: grid; grid-template-columns: auto 1fr; gap: 1.1rem; align-items: center; padding-bottom: 1rem; border-bottom: 1px solid var(--border-color); margin-bottom: 1rem; }
+.det-big { min-width: 7.5rem; text-align: center; padding: .75rem .6rem; border-radius: 14px; }
+.det-big b { display: block; font-family: var(--font-mono); font-size: 2.1rem; line-height: 1; }
+.det-big span { font-size: .72rem; font-weight: 800; }
+.det-big.ok { background: var(--bg-subtle); color: var(--text-main); border: 1px solid var(--border-color); }
+.det-big.bientot { background: var(--warning-light); color: var(--warning-text, var(--primary-text)); }
+.det-big.aujourdhui { background: var(--danger); color: #fff; }
+.det-big.depasse, .det-big.rendu_retard { background: var(--danger-light); color: var(--danger-text); }
+.det-big.rendu_ok { background: var(--success-light); color: var(--success-text); }
+.det-big.annule { background: var(--bg-subtle); color: var(--text-muted); }
+.det-hero h4 { margin: 0; font-size: 1.25rem; font-family: var(--font-mono); color: var(--text-main); }
+.det-hero p { margin: .25rem 0 0; color: var(--text-muted); font-size: .86rem; }
+.det-grid { display: grid; grid-template-columns: 1.05fr 1fr; gap: 1.1rem; }
+@media (max-width: 820px) { .det-grid { grid-template-columns: 1fr; } }
+.det-sec { border: 1px solid var(--border-color); border-radius: 12px; padding: .85rem 1rem; margin-bottom: 1rem; background: var(--bg-surface); }
+.det-sec h5 { margin: 0 0 .7rem; font-size: .78rem; font-weight: 800; color: var(--text-muted); }
+.det-dl { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; font-size: .85rem; margin: 0; }
+.det-dl dt { color: var(--text-muted); }
+.det-dl dd { margin: 0; text-align: right; color: var(--text-main); font-weight: 650; }
+.det-steps { list-style: none; margin: 0; padding: 0 0 0 1.4rem; position: relative; }
+.det-steps::before { content: ""; position: absolute; left: .42rem; top: .45rem; bottom: .45rem; width: 2px; background: var(--border-color); }
+.det-steps li { position: relative; padding: .3rem 0; font-size: .86rem; color: var(--text-muted); display: flex; gap: .5rem; align-items: center; }
+.det-steps li::before { content: ""; position: absolute; left: -1.2rem; width: .75rem; height: .75rem; border-radius: 50%; background: var(--bg-surface); border: 2px solid var(--border-elevated); }
+.det-steps li.done { color: var(--text-main); }
+.det-steps li.done::before { background: var(--success); border-color: var(--success); }
+.det-steps li .d { font-family: var(--font-mono); font-size: .78rem; color: var(--text-muted); }
+.det-steps li button { margin-left: auto; }
+.det-form { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem .8rem; }
+.det-form label { font-size: .74rem; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: .2rem; }
+.det-form .full { grid-column: 1 / -1; }
+.det-form .chk { display: flex; gap: .5rem; align-items: center; font-size: .84rem; color: var(--text-main); font-weight: 600; }
+.det-events { list-style: none; padding: 0; margin: 0; max-height: 220px; overflow: auto; }
+.det-events li { font-size: .82rem; padding: .45rem 0; border-bottom: 1px solid var(--border-color); color: var(--text-main); }
+.det-events li:last-child { border: 0; }
+.det-events small { display: block; color: var(--text-muted); font-size: .72rem; margin-top: .1rem; }
+.det-eir { display: block; border-radius: 10px; overflow: hidden; border: 1px solid var(--border-color); margin-top: .6rem; max-height: 220px; }
+.det-eir img { width: 100%; display: block; object-fit: cover; max-height: 220px; }
+
+/* Rapport */
+.det-report { padding: 1rem 1.1rem 1.4rem; display: grid; gap: 1.2rem; }
+.det-report h4 { margin: 0 0 .55rem; font-size: .95rem; color: var(--text-main); }
+.det-report .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.2rem; }
+.det-report > div, .det-report .two > div { min-width: 0; }
+.det-report .det-scroll { max-height: none; }
+@media (max-width: 1000px) { .det-report .two { grid-template-columns: 1fr; } }
+.det-report .det-table tbody tr { cursor: default; }
+.det-bar { height: 6px; border-radius: 3px; background: var(--danger); opacity: .75; min-width: 2px; }
+.det-lines td input { width: 100%; min-width: 4rem; }
+.det-lines td input.num { text-align: right; }

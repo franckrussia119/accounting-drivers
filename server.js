@@ -29,12 +29,16 @@ import { portRouter } from './routes/port.js';
 import { assistantRouter } from './routes/assistant.js';
 import { pushRouter } from './routes/push.js';
 import { startReminders } from './lib/push.js';
+import { containersRouter } from './routes/containers.js';
+import { backfillRecent } from './lib/containers.js';
+import { startDetentionAlerts } from './lib/detentionAlerts.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Initialisation de la base de données et des tables
 initDatabase();
+backfillRecent(); // v4.33 — sorties récentes mises en suivi détention
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -81,6 +85,7 @@ app.use('/api/assignments', requireStaff, assignmentsRouter);
 app.use('/api/port', requireAuth, portRouter);          // agent_port autorisé (ses fiches uniquement)
 app.use('/api/assistant', requireStaff, assistantRouter);
 app.use('/api/push', requireAuth, pushRouter);           // v4.32 — notifications (agent + bureau)
+app.use('/api/containers', requireAuth, containersRouter); // v4.33 — suivi conteneurs / détention (agent + bureau)
 
 // === Upload de documents (PJ entretiens) ===
 const uploadsDir = path.join(process.cwd(), 'public', 'uploads');
@@ -141,6 +146,7 @@ app.get('*', (req, res) => {
 
 // Écoute sur port 3000 et host 0.0.0.0 (requis par conteneur et Coolify)
 startReminders(); // v4.32 — rappel du soir aux agents (fiche non envoyée)
+startDetentionAlerts(); // v4.33 — alertes J-2, jour J, dépassement + résumé du matin
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`[Serveur] Flotte & Chauffeurs en écoute sur http://0.0.0.0:${PORT}`);

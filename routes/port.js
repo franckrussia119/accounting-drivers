@@ -12,6 +12,7 @@ import { requireRole, logAudit } from '../auth.js';
 import { habitualDriver, todayISO } from '../lib/assignments.js';
 import { exchangeInfo } from './trips.js';
 import { notifyUser, notifyRoles } from '../lib/push.js';
+import { syncFromRow, removeForRow, syncSheet, enrich as enrichCtn, BASE_SELECT as CTN_SELECT, lines as shippingLines, settings as detSettings, detectLine } from '../lib/containers.js';
 
 export const portRouter = express.Router();
 
@@ -78,6 +79,12 @@ function enrichRows(rows, sheetDate) {
     SELECT id, trip_date, truck_id FROM trips
     WHERE REPLACE(REPLACE(UPPER(container_number),' ',''),'-','') = ? AND trip_date >= date(?, '-45 day') AND (port_row_id IS NULL OR port_row_id <> ?)
     ORDER BY trip_date DESC LIMIT 1`);
+  const tracking = new Map();
+  if (rows.length) {
+    const ids = rows.map(r => r.id);
+    enrichCtn(db.prepare(`${CTN_SELECT} WHERE c.port_row_id IN (${ids.map(() => '?').join(',')})`).all(...ids))
+      .forEach(c => tracking.set(c.port_row_id, { id: c.id, status: c.status, status_label: c.status_label, level: c.level, deadline: c.deadline, days_left: c.days_left, detention_days: c.detention_days, free_days: c.free_days, line_name: c.line_name }));
+  }
   return rows.map(r => {
     const truck = r.is_external ? null : matchTruck(r.truck_code);
     const habitual = truck ? habitualDriver(truck.code) : null;
@@ -106,6 +113,7 @@ function enrichRows(rows, sheetDate) {
       is_exchange: !!isExchange,
       container_check: ctn.status,
       duplicate_trip: dupTrip || null,
+      tracking: tracking.get(r.id) || null,
       warnings
     };
   });
@@ -205,7 +213,8 @@ portRouter.get('/refs', (req, res) => {
         SELECT destination, MAX(created_at) FROM port_exit_rows WHERE destination IS NOT NULL AND destination <> '' GROUP BY destination
       ) GROUP BY UPPER(name) ORDER BY MAX(d) DESC LIMIT 150`).all().map(r => r.name);
     const ports = db.prepare(`SELECT DISTINCT port FROM port_sheets WHERE port IS NOT NULL AND port <> '' ORDER BY id DESC LIMIT 10`).all().map(r => r.port);
-    res.json({ trucks, drivers, subcontractors, clients, destinations, ports, today: todayISO(), user: req.user });
+    const lines = shippingLines().filter(l => l.is_active).map(l => ({ id: l.id, name: l.name, prefixes: l.prefixes, free_days_20: l.free_days_20, free_days_40: l.free_days_40, depots: l.depots }));
+    res.json({ trucks, drivers, subcontractors, clients, destinations, ports, lines, detention: detSettings(), today: todayISO(), user: req.user });
   } catch (err) {
     console.error('Erreur port refs:', err);
     res.status(500).json({ error: 'Erreur lors du chargement des listes.' });
@@ -219,7 +228,9 @@ portRouter.get('/check-container', (req, res) => {
   if (r.normalized) {
     dup = db.prepare(`SELECT trip_date, truck_id FROM trips WHERE REPLACE(REPLACE(UPPER(container_number),' ',''),'-','') = ? ORDER BY trip_date DESC LIMIT 1`).get(r.normalized) || null;
   }
-  res.json({ ...r, last_trip: dup });
+  const line = r.normalized ? detectLine(r.normalized) : null;
+  const open = r.normalized ? db.prepare(`SELECT c.exit_date, c.status, c.truck_code FROM containers c WHERE c.container_number = ? AND c.status NOT IN ('restitue','annule') ORDER BY c.exit_date DESC LIMIT 1`).get(r.normalized) : null;
+  res.json({ ...r, last_trip: dup, line: line ? { id: line.id, name: line.name } : null, open_tracking: open || null });
 });
 
 // Nombre de fiches à traiter (badge du menu)
@@ -308,6 +319,7 @@ portRouter.put('/sheets/:id', requireRole(...WRITERS), (req, res) => {
     b.agent_phone !== undefined ? clean(b.agent_phone) : sheet.agent_phone,
     b.notes !== undefined ? clean(b.notes) : sheet.notes,
     sheet.id);
+  syncSheet(sheet.id, req.user.username); // date de fiche modifiée → date de sortie des conteneurs
   res.json(loadSheet(sheet.id));
 });
 
@@ -317,6 +329,7 @@ portRouter.delete('/sheets/:id', requireRole(...WRITERS), (req, res) => {
   if (denied) return res.status(denied.code).json({ error: denied.error });
   const imported = db.prepare(`SELECT COUNT(*) AS c FROM port_exit_rows WHERE sheet_id = ? AND status = 'importe'`).get(sheet.id).c;
   if (imported > 0) return res.status(409).json({ error: `${imported} ligne(s) déjà importée(s) en voyage : annulez les imports avant de supprimer la fiche.` });
+  for (const r of db.prepare('SELECT id FROM port_exit_rows WHERE sheet_id = ?').all(sheet.id)) removeForRow(r.id);
   db.prepare('DELETE FROM port_exit_rows WHERE sheet_id = ?').run(sheet.id);
   db.prepare('DELETE FROM port_sheets WHERE id = ?').run(sheet.id);
   logAudit({ username: req.user.username, role: req.user.role, action: 'DELETE', entity: 'port_sheet', entity_id: sheet.id, detail: `Suppression fiche ${sheet.sheet_no}`, ip: req.ip });
@@ -386,7 +399,8 @@ function rowPayload(b, existing = {}) {
     carburant: b.carburant !== undefined ? toInt(b.carburant) : (existing.carburant || 0),
     frais_route: b.frais_route !== undefined ? toInt(b.frais_route) : (existing.frais_route || 0),
     avance: b.avance !== undefined ? toInt(b.avance) : (existing.avance || 0),
-    observations: pick('observations')
+    observations: pick('observations'),
+    shipping_line_id: b.shipping_line_id !== undefined ? (parseInt(b.shipping_line_id, 10) || null) : (existing.shipping_line_id ?? null)
   };
 }
 
@@ -403,13 +417,15 @@ portRouter.post('/sheets/:id/rows', requireRole(...WRITERS), (req, res) => {
       const dup = db.prepare('SELECT id FROM port_exit_rows WHERE sheet_id = ? AND client_uid = ?').get(sheet.id, uid);
       if (dup) return res.json(loadSheet(sheet.id));
     }
-    db.prepare(`
+    const ins = db.prepare(`
       INSERT INTO port_exit_rows (sheet_id, exit_time, truck_code, is_external, subcontractor_id, external_company, driver_id, driver_name, usual_driver_name,
-        bl_number, container_number, container_size, client_name, destination, carburant, avance, observations, created_by, client_uid, frais_route)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        bl_number, container_number, container_size, client_name, destination, carburant, avance, observations, created_by, client_uid, frais_route, shipping_line_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       sheet.id, v.exit_time, v.truck_code, v.is_external, v.subcontractor_id, v.external_company, v.driver_id, v.driver_name, v.usual_driver_name,
       v.bl_number, v.container_number, v.container_size, v.client_name, v.destination, v.carburant, v.avance,
-      v.observations, req.user.username, uid, v.frais_route);
+      v.observations, req.user.username, uid, v.frais_route, v.shipping_line_id);
+    // v4.33 : la sortie est enregistrée → le compteur de détention démarre maintenant
+    syncFromRow(ins.lastInsertRowid, req.user.username);
     refreshSheetStatus(sheet.id, req.user.username);
     res.status(201).json(loadSheet(sheet.id));
   } catch (err) {
@@ -437,9 +453,9 @@ portRouter.put('/rows/:id', requireRole(...WRITERS), (req, res) => {
     const v = rowPayload(req.body || {}, row);
     db.prepare(`
       UPDATE port_exit_rows SET exit_time=?, truck_code=?, is_external=?, subcontractor_id=?, external_company=?, driver_id=?, driver_name=?, usual_driver_name=?,
-        bl_number=?, container_number=?, container_size=?, client_name=?, destination=?, carburant=?, avance=?, observations=?, frais_route=? WHERE id=?`).run(
+        bl_number=?, container_number=?, container_size=?, client_name=?, destination=?, carburant=?, avance=?, observations=?, frais_route=?, shipping_line_id=? WHERE id=?`).run(
       v.exit_time, v.truck_code, v.is_external, v.subcontractor_id, v.external_company, v.driver_id, v.driver_name, v.usual_driver_name,
-      v.bl_number, v.container_number, v.container_size, v.client_name, v.destination, v.carburant, v.avance, v.observations, v.frais_route, row.id);
+      v.bl_number, v.container_number, v.container_size, v.client_name, v.destination, v.carburant, v.avance, v.observations, v.frais_route, v.shipping_line_id, row.id);
     if (row.status === 'a_corriger' && req.user.role === 'agent_port') {
       db.prepare(`UPDATE port_exit_rows SET status = 'en_attente', reject_reason = NULL WHERE id = ?`).run(row.id);
       notifyRoles(['superadmin', 'editor'], {
@@ -449,6 +465,7 @@ portRouter.put('/rows/:id', requireRole(...WRITERS), (req, res) => {
       });
       logAudit({ username: req.user.username, role: req.user.role, action: 'UPDATE', entity: 'port_sheet', entity_id: sheet.id, detail: `Ligne corrigée (${v.container_number || v.truck_code})`, ip: req.ip });
     }
+    syncFromRow(row.id, req.user.username);
     res.json(loadSheet(sheet.id));
   } catch (err) {
     console.error('Erreur put row:', err);
@@ -462,6 +479,7 @@ portRouter.delete('/rows/:id', requireRole(...WRITERS), (req, res) => {
   const denied = sheetAccess(req, sheet, true);
   if (denied) return res.status(denied.code).json({ error: denied.error });
   if (row.status === 'importe') return res.status(409).json({ error: 'Ligne déjà importée : annulez l\'import d\'abord.' });
+  removeForRow(row.id);
   db.prepare('DELETE FROM port_exit_rows WHERE id = ?').run(row.id);
   refreshSheetStatus(sheet.id, req.user.username);
   res.json(loadSheet(sheet.id));
@@ -534,6 +552,7 @@ function importRow(row, sheet, b, user) {
     try { db.exec('ROLLBACK'); } catch (_) {}
     throw e;
   }
+  syncFromRow(row.id, user.username);
   logAudit({
     username: user.username, role: user.role, action: 'CREATE', entity: row.is_external ? 'subcontractor_trip' : 'trip',
     entity_id: result.trip_id || result.sub_trip_id,
@@ -581,6 +600,7 @@ portRouter.post('/rows/:id/reject', requireRole(...STAFF), (req, res) => {
   if (!row) return res.status(404).json({ error: 'Ligne introuvable.' });
   if (row.status === 'importe') return res.status(409).json({ error: 'Ligne importée : annulez l\'import d\'abord.' });
   db.prepare(`UPDATE port_exit_rows SET status = 'rejete', reject_reason = ? WHERE id = ?`).run(clean(req.body?.reason) || 'Sans motif', row.id);
+  syncFromRow(row.id, req.user.username);
   notifyUser(sheet.created_by, {
     title: 'Une sortie a été rejetée',
     body: `${row.container_number || row.truck_code || 'Ligne'} : ${clean(req.body?.reason) || 'sans motif'}`,
@@ -614,6 +634,7 @@ portRouter.post('/rows/:id/restore', requireRole(...STAFF), (req, res) => {
   if (!row) return res.status(404).json({ error: 'Ligne introuvable.' });
   if (row.status !== 'rejete' && row.status !== 'a_corriger') return res.status(409).json({ error: 'Seule une ligne rejetée ou à corriger peut être remise en attente.' });
   db.prepare(`UPDATE port_exit_rows SET status = 'en_attente', reject_reason = NULL WHERE id = ?`).run(row.id);
+  syncFromRow(row.id, req.user.username);
   refreshSheetStatus(sheet.id, req.user.username);
   res.json(loadSheet(sheet.id));
 });
@@ -630,6 +651,7 @@ portRouter.post('/rows/:id/unimport', requireRole('superadmin'), (req, res) => {
     if (row.advance_id) db.prepare('DELETE FROM driver_advances WHERE id = ?').run(row.advance_id);
     db.prepare(`UPDATE port_exit_rows SET status = 'en_attente', trip_id = NULL, sub_trip_id = NULL, advance_id = NULL WHERE id = ?`).run(row.id);
     db.exec('COMMIT');
+    syncFromRow(row.id, req.user.username);
   } catch (e) {
     try { db.exec('ROLLBACK'); } catch (_) {}
     return res.status(500).json({ error: "Erreur lors de l'annulation." });

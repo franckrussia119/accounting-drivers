@@ -2358,6 +2358,7 @@
     }
   </style>
   <link rel="stylesheet" href="/v431.css">
+  <link rel="stylesheet" href="/v433.css">
 </head>
 <body>
 
@@ -2398,6 +2399,12 @@
         <svg class="tab-icon" viewBox="0 0 24 24"><path d="M2 20h20"/><path d="M4 20V10l4-2v12"/><path d="M8 13h8v7"/><rect x="11" y="8" width="7" height="5"/><path d="M14 4v4"/></svg>
         <span class="tab-label">Sorties port</span>
         <span id="sidebar-port-badge" class="tab-badge" style="display:none;">0</span>
+      </button>
+
+      <button class="sidebar-tab" data-tab="detention" id="sidebar-tab-detention" title="Détention conteneurs : franchise, restitution, EIR" style="position:relative;">
+        <svg class="tab-icon" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="12" rx="1.5"/><line x1="6" y1="10" x2="6" y2="16"/><line x1="10" y1="10" x2="10" y2="16"/><line x1="14" y1="10" x2="14" y2="16"/><line x1="18" y1="10" x2="18" y2="16"/></svg>
+        <span class="tab-label">Détention</span>
+        <span id="sidebar-det-badge" class="tab-badge" style="display:none;">0</span>
       </button>
 
       <button class="sidebar-tab" data-tab="assignments" id="sidebar-tab-assignments" title="Échanges camion / chauffeur">
@@ -3883,6 +3890,8 @@
     <section id="view-port-exits" class="view-panel" style="display:none;"></section>
     <!-- v4.31 : Échanges camion / chauffeur (rendu par v431.js) -->
     <section id="view-assignments" class="view-panel" style="display:none;"></section>
+    <!-- v4.33 : Détention conteneurs (rendu par v433.js) -->
+    <section id="view-detention" class="view-panel" style="display:none;"></section>
 
     <section id="view-journal" class="view-panel" style="display:none;">
       <div class="data-card">
@@ -5231,7 +5240,8 @@
         'subcontractor-dashboard': { name: 'Tableau de bord sous-traitance', icon: '📊', btn: null },
         'subcontractor-analysis': { name: 'Analyse comparative', icon: '📈', btn: null },
         'port-exits': { name: 'Sorties port', icon: VECTORS.truck, btn: null },
-        'assignments': { name: 'Échanges camion / chauffeur', icon: VECTORS.truck, btn: null }
+        'assignments': { name: 'Échanges camion / chauffeur', icon: VECTORS.truck, btn: null },
+        'detention': { name: 'Détention conteneurs', icon: VECTORS.truck, btn: null }
       };
 
       const info = tabNames[tabId] || tabNames.drivers;
@@ -5496,6 +5506,7 @@
       else if (state.currentTab === 'subcontractor-analysis') loadSubcontractorAnalysis();
       else if (state.currentTab === 'port-exits') { if (window.V431) V431.loadPortExits(); }
       else if (state.currentTab === 'assignments') { if (window.V431) V431.loadAssignments(); }
+      else if (state.currentTab === 'detention') { if (window.V433) V433.loadDetention(); }
     }
 
     // ----------------------------------------------------
@@ -10684,5 +10695,6 @@ window.updateMarginPreview = updateMarginPreview;
 <!-- v4.31 : sorties port, échanges camions, assistant IA -->
 <script src="/port-print.js"></script>
 <script src="/v431.js"></script>
+<script src="/v433.js"></script>
 </body>
 </html>

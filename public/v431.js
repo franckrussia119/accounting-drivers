@@ -827,7 +827,7 @@
         if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => {
           const d = ev.data || {};
           if (d.type === 'push') { refreshPortBadge(); if (ST().currentTab === 'port-exits' && !P.sheet) fetchSheets(); }
-          if (d.type === 'open' && d.url) { const u = new URL(d.url); const sh = u.searchParams.get('sheet'); (window.switchTab || switchTab)('port-exits'); if (sh) setTimeout(() => openPortSheet(+sh), 300); }
+          if (d.type === 'open' && d.url) { const u = new URL(d.url); if (u.searchParams.get('tab') === 'detention') return; const sh = u.searchParams.get('sheet'); (window.switchTab || switchTab)('port-exits'); if (sh) setTimeout(() => openPortSheet(+sh), 300); }
         });
         setInterval(refreshPortBadge, 60000);
       } catch (_) { setTimeout(tryStart, 5000); }

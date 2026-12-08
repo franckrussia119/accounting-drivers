@@ -361,6 +361,89 @@ export function initDatabase() {
     );
     CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(username);
   `);
+  // ── v4.33 : Suivi conteneurs & détention ──────────────────────────────────
+  // Le compteur démarre dès que l'agent enregistre la sortie sur sa fiche
+  // (date de sortie = date de la fiche), sans attendre l'import par le bureau.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS shipping_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT UNIQUE NOT NULL,
+      prefixes TEXT,                         -- préfixes propriétaire ISO (ex: 'MSCU,MEDU') pour la détection auto
+      free_days_20 INTEGER,                  -- jours de franchise (NULL = valeur par défaut)
+      free_days_40 INTEGER,
+      rate_20 INTEGER DEFAULT 0,             -- tarif détention FCFA / jour
+      rate_40 INTEGER DEFAULT 0,
+      depots TEXT,                           -- dépôts de retour, séparés par des virgules
+      is_active INTEGER DEFAULT 1,
+      notes TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS containers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      port_row_id INTEGER UNIQUE,            -- ligne de la fiche agent qui a lancé le compteur
+      sheet_id INTEGER,
+      container_number TEXT NOT NULL,
+      container_size TEXT,                   -- '20' | '40' | '45'
+      bl_number TEXT,
+      shipping_line_id INTEGER,
+      client_name TEXT,
+      destination TEXT,
+      truck_code TEXT,
+      is_external INTEGER DEFAULT 0,
+      driver_id INTEGER,
+      driver_name TEXT,
+      trip_id INTEGER,
+      exit_date TEXT NOT NULL,               -- jour de sortie du port = jour 1
+      exit_time TEXT,
+      free_days INTEGER NOT NULL,
+      free_days_source TEXT DEFAULT 'defaut',-- ligne | defaut | manuel
+      status TEXT NOT NULL DEFAULT 'en_route', -- en_route | chez_client | decharge | vide_retour | restitue | annule
+      delivered_at TEXT,
+      unloaded_at TEXT,
+      empty_at TEXT,
+      returned_at TEXT,
+      return_depot TEXT,
+      eir_number TEXT,
+      eir_photo TEXT,
+      returned_by TEXT,
+      admin_close_reason TEXT,               -- clôture sans EIR (superadmin, anciennes sorties)
+      invoice_amount INTEGER,                -- détention réellement facturée par la compagnie
+      invoice_ref TEXT,
+      invoice_date TEXT,
+      responsibility TEXT,                   -- client | chauffeur | societe | compagnie
+      recharge_status TEXT,                  -- a_refacturer | refacture | paye
+      driver_advance_id INTEGER,             -- retenue au chauffeur (driver_advances)
+      notes TEXT,
+      created_by TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_ctn_status ON containers(status, exit_date);
+    CREATE INDEX IF NOT EXISTS idx_ctn_number ON containers(container_number);
+
+    CREATE TABLE IF NOT EXISTS container_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      container_id INTEGER NOT NULL,
+      event TEXT NOT NULL,
+      event_date TEXT,
+      detail TEXT,
+      username TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(container_id) REFERENCES containers(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_ctn_events ON container_events(container_id);
+
+    CREATE TABLE IF NOT EXISTS container_alerts (
+      container_id INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      day TEXT NOT NULL,
+      PRIMARY KEY (container_id, kind, day)
+    );
+  `);
+  migrateAddColumnIfMissing('port_exit_rows', 'shipping_line_id', 'INTEGER');
+  seedShippingLines();
+
   // Rétro-remplissage : voyages existants sans chauffeur habituel connu →
   // on prend l'affectation actuelle du camion (meilleure information dispo).
   try {
@@ -433,6 +516,28 @@ function seedSuperAdmin() {
     db.prepare(`INSERT INTO users (username, password, role, created_by) VALUES (?, ?, 'superadmin', 'system')`).run(username, password);
     console.log(`[Base de données] Super Admin créé : "${username}"`);
   }
+}
+
+/**
+ * v4.33 — Compagnies maritimes de départ. Franchise et tarifs laissés vides :
+ * le bureau les renseigne (Paramètres détention). Les préfixes servent à
+ * reconnaître la compagnie à partir du numéro de conteneur.
+ */
+function seedShippingLines() {
+  const c = db.prepare('SELECT COUNT(*) AS c FROM shipping_lines').get().c;
+  if (c > 0) return;
+  const lines = [
+    ['MSC', 'MSCU,MEDU'],
+    ['Maersk', 'MAEU,MRKU,MSKU,MRSU,PONU'],
+    ['CMA CGM', 'CMAU,CGMU,ECMU,APHU'],
+    ['Hapag-Lloyd', 'HLXU,HLBU'],
+    ['ONE', 'ONEU'],
+    ['COSCO', 'CSNU,CBHU,CCLU'],
+    ['Grimaldi', ''],
+    ['Autre compagnie', '']
+  ];
+  const st = db.prepare('INSERT INTO shipping_lines (name, prefixes) VALUES (?, ?)');
+  for (const [n, p] of lines) st.run(n, p || null);
 }
 
 /**
