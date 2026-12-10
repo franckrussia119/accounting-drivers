@@ -54,6 +54,10 @@ function full(id) {
   if (!c) return null;
   c.events = db.prepare('SELECT * FROM container_events WHERE container_id = ? ORDER BY id DESC').all(id);
   if (c.trip_id) c.trip = db.prepare('SELECT id, trip_date, route, recette FROM trips WHERE id = ?').get(c.trip_id) || null;
+  // v4.35 : documents et retards du suivi chauffeur
+  const docs = {}; for (const d of db.prepare('SELECT * FROM container_docs WHERE container_id = ? ORDER BY id').all(id)) docs[d.doc_type] = `/api/containers/eir/${d.file}`;
+  c.docs = docs;
+  c.delays = db.prepare('SELECT * FROM container_delays WHERE container_id = ? ORDER BY id').all(id);
   if (c.driver_advance_id) c.driver_advance = db.prepare('SELECT id, advance_date, amount_fcfa FROM driver_advances WHERE id = ?').get(c.driver_advance_id) || null;
   return c;
 }
@@ -196,7 +200,7 @@ containersRouter.get('/lines', (req, res) => res.json(lines()));
 /** Photo / PDF de l'EIR (utilisateurs connectés uniquement) */
 containersRouter.get('/eir/:file', (req, res) => {
   const f = path.basename(String(req.params.file || ''));
-  if (!/^eir_\d+_\d+\.(jpe?g|png|webp|pdf)$/i.test(f)) return res.status(400).end();
+  if (!/^(eir|doc)_\d+_\d+\.(jpe?g|png|webp|heic|heif|pdf)$/i.test(f)) return res.status(400).end();
   const full = path.join(uploadsDir, f);
   if (!fs.existsSync(full)) return res.status(404).json({ error: 'Photo introuvable.' });
   res.set('Cache-Control', 'private, max-age=86400');
@@ -395,7 +399,7 @@ containersRouter.post('/:id/step', requireRole(...FIELD), (req, res) => {
   if (!c) return res.status(404).json({ error: 'Conteneur introuvable.' });
   if (['restitue', 'annule'].includes(c.status)) return res.status(409).json({ error: `Conteneur ${STATUS_LABEL[c.status].toLowerCase()} : étape impossible.` });
   const step = req.body?.step;
-  const col = { chez_client: 'delivered_at', decharge: 'unloaded_at', vide_retour: 'empty_at' }[step];
+  const col = { en_livraison: 'departed_at', chez_client: 'delivered_at', decharge: 'unloaded_at', vide_retour: 'empty_at' }[step];
   if (!col) return res.status(400).json({ error: 'Étape inconnue.' });
   const date = isDate(req.body?.date) ? req.body.date : today();
   if (date < c.exit_date) return res.status(400).json({ error: `La date ne peut pas être avant la sortie du port (${dFr(c.exit_date)}).` });

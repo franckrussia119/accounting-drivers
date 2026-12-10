@@ -32,6 +32,8 @@ import { startReminders } from './lib/push.js';
 import { containersRouter } from './routes/containers.js';
 import { backfillRecent, redetectMissing } from './lib/containers.js';
 import { startDetentionAlerts } from './lib/detentionAlerts.js';
+import { startFollowup } from './lib/followup.js';
+import { publicLinkRouter, followupRouter } from './routes/followup.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -63,6 +65,9 @@ app.post('/api/auth/login', authController.login);
 app.post('/api/auth/logout', authController.logout);
 app.get('/api/auth/me', authController.me);
 
+// v4.35 — page du chauffeur ouverte depuis WhatsApp : pas de connexion, le lien est la clé
+app.use('/api/c', publicLinkRouter);
+
 // Routes admin (superadmin uniquement — rôle vérifié dans le routeur)
 app.use('/api/admin', requireStaff, adminRouter);
 
@@ -86,7 +91,8 @@ app.use('/api/assignments', requireStaff, assignmentsRouter);
 app.use('/api/port', requireAuth, portRouter);          // agent_port autorisé (ses fiches uniquement)
 app.use('/api/assistant', requireStaff, assistantRouter);
 app.use('/api/push', requireAuth, pushRouter);           // v4.32 — notifications (agent + bureau)
-app.use('/api/containers', requireAuth, containersRouter); // v4.33 — suivi conteneurs / détention (agent + bureau)
+app.use('/api/containers', requireAuth, containersRouter);
+app.use('/api/followup', requireAuth, followupRouter); // v4.35 — appli « Suivi » du superadmin // v4.33 — suivi conteneurs / détention (agent + bureau)
 
 // === Upload de documents (PJ entretiens) ===
 const uploadsDir = path.join(process.cwd(), 'public', 'uploads');
@@ -123,6 +129,9 @@ app.use(express.static(publicDir));
 
 // v4.31 — Application mobile de l'agent au port (PWA installable)
 app.get(['/port', '/port/'], (req, res) => res.sendFile(path.join(publicDir, 'port.html')));
+// v4.35 — appli « Suivi » du superadmin (téléphone) et page du chauffeur
+app.get(['/suivi', '/suivi/'], (req, res) => res.sendFile(path.join(publicDir, 'suivi.html')));
+app.get('/c/:token', (req, res) => { res.set('X-Robots-Tag', 'noindex'); res.sendFile(path.join(publicDir, 'c.html')); });
 
 // Page d'administration (servie statiquement — l'auth est gérée côté client JS)
 app.get('/admin', (req, res) => {
@@ -147,6 +156,7 @@ app.get('*', (req, res) => {
 
 // Écoute sur port 3000 et host 0.0.0.0 (requis par conteneur et Coolify)
 startReminders(); // v4.32 — rappel du soir aux agents (fiche non envoyée)
+startFollowup(); // v4.35 — points de contrôle et retards du suivi chauffeurs
 startDetentionAlerts(); // v4.33 — alertes J-2, jour J, dépassement + résumé du matin
 
 app.listen(PORT, '0.0.0.0', () => {

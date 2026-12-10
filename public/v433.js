@@ -25,7 +25,10 @@
 
   const RESP = { client: 'Client', chauffeur: 'Chauffeur', societe: 'YM-TRANSIT', compagnie: 'Compagnie maritime (erreur)' };
   const RECH = { a_refacturer: 'À refacturer', refacture: 'Refacturé', paye: 'Payé par le client' };
-  const STEP = { chez_client: 'Chez le client', decharge: 'Déchargé', vide_retour: 'Vide en retour' };
+  const STEP = { en_livraison: 'En route pour livraison', chez_client: 'Chez le client', decharge: 'Déchargé', vide_retour: 'Vide en retour' };
+  const DOCL = { eir_plein: 'EIR plein (sortie)', eir_vide: 'EIR vide (retour)', bon_livraison: 'Bon de livraison' };
+  const STAGEL = { en_route: 'Départ vers le client', dechargement: 'Livraison et déchargement', restitution: 'Restitution du vide' };
+  const REASONL = { client_pas_pret: 'Client pas prêt', attente_dechargement: 'Attente du déchargement', panne: 'Panne', route: 'Route / embouteillages', attente_depot: 'Attente au dépôt', documents: 'Documents', carburant_frais: 'Carburant / frais', chauffeur: 'Chauffeur', bureau: 'Bureau', autre: 'Autre' };
 
   async function api(method, url, body) {
     const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -98,7 +101,7 @@
         <p>Le compteur démarre dès que l'agent au port enregistre la sortie. Le vide doit revenir au dépôt avant la fin de la franchise, avec l'EIR comme preuve.</p></div>
         <div class="v4-actions">
           <div class="v4-seg" id="det-tabs"><button data-t="suivi">Suivi</button><button data-t="rapport">Rapport</button></div>
-          ${canWrite() ? '<button class="btn btn-secondary btn-sm" id="det-settings">Compagnies et franchises</button>' : ''}
+          ${canWrite() ? '<a class="btn btn-secondary btn-sm" href="/suivi" target="_blank" rel="noopener" title="Appli du superadmin : liens chauffeurs, rapports WhatsApp, retards">Appli Suivi (téléphone)</a><button class="btn btn-secondary btn-sm" id="det-settings">Compagnies et franchises</button>' : ''}
         </div></div>
       <div class="data-card" id="det-body"></div>`;
     root.querySelectorAll('#det-tabs button').forEach(b => {
@@ -320,7 +323,7 @@
         <div class="det-grid"><div>
           <div class="det-sec"><h5>Parcours</h5><ul class="det-steps">
             <li class="done">Sorti du port<span class="d">${esc(dFr(c.exit_date))}${c.exit_time ? ' ' + esc(c.exit_time) : ''}</span></li>
-            ${stepRow('chez_client', 'delivered_at')}${stepRow('decharge', 'unloaded_at')}${stepRow('vide_retour', 'empty_at')}
+            ${stepRow('en_livraison', 'departed_at')}${stepRow('chez_client', 'delivered_at')}${stepRow('decharge', 'unloaded_at')}${stepRow('vide_retour', 'empty_at')}
             <li class="${c.returned_at ? 'done' : ''}">Vide restitué${c.returned_at ? `<span class="d">${esc(dFr(c.returned_at))}${c.eir_number ? ' · EIR ' + esc(c.eir_number) : ''}</span>` : ''}</li>
           </ul>
           ${c.eir_photo ? `<a class="det-eir" href="${esc(c.eir_photo)}" target="_blank" rel="noopener">${/\.pdf$/i.test(c.eir_photo) ? '<div class="v4-empty" style="padding:1rem">Voir l\'EIR (PDF)</div>' : `<img src="${esc(c.eir_photo)}" alt="Photo de l'EIR ${esc(c.eir_number || '')}">`}</a>` : ''}
@@ -336,11 +339,16 @@
               ${isSuper() ? '<button class="btn btn-secondary btn-sm" id="dr-admin">Clôture sans photo…</button>' : ''}</div>
             </div></div>` : ''}
           ${c.status === 'restitue' && isSuper() ? '<button class="btn btn-secondary btn-sm" id="dr-undo" style="margin-bottom:1rem">Annuler la restitution</button>' : ''}
+          ${c.docs && Object.keys(c.docs).length ? `<div class="det-sec"><h5>Documents du chauffeur</h5><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem">${Object.keys(DOCL).map(k => c.docs[k] ? `<a href="${esc(c.docs[k])}" target="_blank" rel="noopener" style="display:block;border:1px solid var(--border-color);border-radius:8px;overflow:hidden;text-decoration:none;color:var(--text-main);font-size:.72rem;text-align:center">${/\.pdf$/i.test(c.docs[k]) ? '<div style="padding:1.2rem 0">PDF</div>' : `<img src="${esc(c.docs[k])}" alt="${DOCL[k]}" style="width:100%;height:90px;object-fit:cover;display:block">`}<div style="padding:.25rem">${DOCL[k]}</div></a>` : `<div style="border:1px dashed var(--border-color);border-radius:8px;font-size:.72rem;color:var(--text-muted);display:grid;place-items:center;min-height:110px;text-align:center;padding:.3rem">${DOCL[k]}<br>manquant</div>`).join('')}</div></div>` : ''}
+          ${c.delays && c.delays.length ? `<div class="det-sec"><h5>Retards du chauffeur</h5><ul class="det-events">${c.delays.map(x => `<li><b>${esc(STAGEL[x.stage] || x.stage)}</b> · ${esc(x.driver_name || '')}<small>${x.reason_code ? 'Motif : ' + esc(REASONL[x.reason_code] || x.reason_code) + (x.note ? ' — ' + esc(x.note) : '') : 'Motif à saisir dans l\'appli Suivi'}</small></li>`).join('')}</ul></div>` : ''}
           <div class="det-sec"><h5>Historique</h5><ul class="det-events">${(c.events || []).map(e => `<li>${esc(e.detail || e.event)}<small>${esc(dFr(e.event_date))}${e.username ? ' · ' + esc(e.username) : ''}</small></li>`).join('') || '<li>—</li>'}</ul></div>
         </div><div>
           <div class="det-sec"><h5>Informations</h5><dl class="det-dl">
             <dt>Fiche port</dt><dd>${esc(c.sheet_no || '—')}${c.agent_name ? ' · ' + esc(c.agent_name) : ''}</dd>
             <dt>BL</dt><dd>${esc(c.bl_number || '—')}</dd>
+            <dt>Marchandise</dt><dd>${esc(c.goods || '—')}</dd>
+            <dt>Ville du client</dt><dd>${esc(c.client_town || '—')}</dd>
+            ${c.return_driver_name ? `<dt>Retour du vide</dt><dd>${esc(c.return_driver_name)}</dd>` : ''}
             <dt>Voyage</dt><dd>${c.trip ? `#${c.trip.id} · ${esc(dFr(c.trip.trip_date))} · ${esc(c.trip.route || '')}` : 'pas encore importé'}</dd>
             <dt>Tarif détention</dt><dd>${c.rate ? money(c.rate) + ' / jour' : 'non renseigné'}</dd>
           </dl></div>

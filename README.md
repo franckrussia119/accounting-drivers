@@ -6,6 +6,23 @@ Conçue avec une interface moderne inspirée des applications Fintech, 100% en F
 
 ---
 
+## Nouveautés v4.35 : suivi des chauffeurs par lien WhatsApp
+
+**Appli « Suivi » du superadmin : `/suivi`** (à installer sur le téléphone : Chrome → « Installer l'application » ; iPhone : Partager → « Sur l'écran d'accueil »), puis « 🔔 Activer ».
+
+1. **L'agent au port enregistre la sortie** (nouveaux champs : **Ville du client** et **Marchandise**). Le superadmin reçoit une notification. Dans « À faire » :
+   - **Envoyer au chauffeur** : WhatsApp s'ouvre directement sur la conversation du chauffeur (numéro de sa fiche), avec son lien personnel ;
+   - **Partager au groupe** : WhatsApp s'ouvre avec le rapport complet (client, ville, marchandise, BL, conteneur, camion, chauffeur, sortie, franchise), **sans le lien** ; choisissez le groupe.
+2. **Le chauffeur ouvre son lien** (rien à installer, pas de mot de passe) : un seul gros bouton à la fois — Je pars livrer → Je suis chez le client → Conteneur déchargé → Je ramène le vide → Vide rendu. Pour terminer : **3 photos obligatoires** (EIR sortie du plein, EIR retour du vide, bon de livraison). Vibration + « C'est noté » ; « Je me suis trompé » pendant 5 minutes ; sans réseau, l'étape part au retour du réseau.
+3. **Chaque confirmation du chauffeur** → notification + rapport prêt à partager au groupe.
+4. **Points de contrôle automatiques selon la destination** : « devrait être déchargé » puis « le vide devrait être restitué ». Au 2ᵉ contrôle, choisissez **qui ramène le vide** et ses **frais de route** (enregistrés en avance sur son compte ; le retour n'a pas de recette) : il reçoit son propre lien.
+5. **Retard** (étape non faite à l'heure + tolérance de 2 h ; 3 h pour « en route ») → le superadmin **doit saisir le motif** (liste + précision). Onglet « Retards » : motifs à saisir, retards par chauffeur et par motif.
+6. **Délais par destination** (Réglages) : Douala 8 h / 12 h, Edéa et Littoral proche 12 h / 15 h, Nkongsamba 16 h / 18 h, Kribi 18 h / 20 h, Yaoundé 20 h / 20 h, Ouest 24 h / 24 h, Nord-Ouest, Sud et Est 30 h / 30 h, Grand Nord et corridors 96 h / 96 h, autres 15 h / 18 h (déchargé après la sortie / rendu après le déchargement). La zone est reconnue par la ville du client, sinon par la destination.
+7. La nuit (22 h – 6 h), les notifications attendent : un seul résumé à 6 h.
+8. **Bureau** : la fiche conteneur (Détention) montre marchandise, ville, chauffeur du retour, les 3 photos et les motifs de retard ; bouton « Appli Suivi (téléphone) ».
+
+Pensez à **renseigner le numéro de téléphone de chaque chauffeur** dans sa fiche : c'est lui qui permet d'ouvrir directement sa conversation WhatsApp.
+
 ## Nouveautés v4.34 : mise en service de la détention et assistant IA
 
 - **Détention comptée à partir du 01/12/2026** (réglable dans Détention → Compagnies et franchises → « Détention comptée à partir du »). Un conteneur sorti avant cette date dont la franchise était déjà finie ne compte la détention qu'à partir de ce jour-là ; la vraie date limite reste affichée, avec « compté depuis le 1 déc. ».

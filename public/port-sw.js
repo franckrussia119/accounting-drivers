@@ -1,8 +1,8 @@
 /* YM-TRANSIT — service worker (appli agent au port + notifications du bureau).
    - Garde l'appli /port disponible sans réseau (les données passent toujours par le réseau)
    - Reçoit les notifications push et ouvre le bon écran au toucher */
-const CACHE = 'ymt-port-v4.34';
-const SHELL = ['/port', '/port-print.js', '/port-manifest.webmanifest', '/icons/port-192.png', '/icons/port-512.png', '/icons/badge-72.png'];
+const CACHE = 'ymt-port-v4.35';
+const SHELL = ['/port', '/suivi', '/suivi-manifest.webmanifest', '/port-print.js', '/port-manifest.webmanifest', '/icons/port-192.png', '/icons/port-512.png', '/icons/badge-72.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting()));
@@ -13,12 +13,12 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
-  const isShell = SHELL.includes(url.pathname) || url.pathname === '/port/';
+  const isShell = SHELL.includes(url.pathname) || url.pathname === '/port/' || url.pathname === '/suivi/';
   if (!isShell) return;
   // Réseau d'abord (toujours la dernière version), cache si hors ligne
   e.respondWith(
     fetch(e.request).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(url.pathname === '/port/' ? '/port' : e.request, copy)); return r; })
-      .catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('/port')))
+      .catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match(url.pathname.startsWith('/suivi') ? '/suivi' : '/port')))
   );
 });
 
@@ -46,8 +46,9 @@ self.addEventListener('notificationclick', e => {
   e.notification.close();
   const target = new URL(e.notification.data && e.notification.data.url || '/', self.location.origin);
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
-    const wantsPort = target.pathname.startsWith('/port');
-    const sameApp = cs.find(c => new URL(c.url).pathname.startsWith('/port') === wantsPort);
+    // Chaque appli garde ses notifications : /port (agent), /suivi (superadmin), / (bureau)
+    const app = p => (p.startsWith('/port') ? 'port' : p.startsWith('/suivi') ? 'suivi' : 'bureau');
+    const sameApp = cs.find(c => app(new URL(c.url).pathname) === app(target.pathname));
     if (sameApp) { sameApp.postMessage({ type: 'open', url: target.href }); return sameApp.focus(); }
     return self.clients.openWindow(target.href);
   }));

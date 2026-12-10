@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1f3a">
+<meta name="robots" content="noindex">
+<title>YM-TRANSIT · Mon conteneur</title>
+<link rel="icon" href="/icons/port-192.png">
+<style>
+  :root {
+    --navy: #0f1f3a; --navy-2: #1b2f52; --ink: #13233f; --muted: #5b6b85; --line: #dde3ec; --bg: #eef1f6; --card: #fff;
+    --amber: #e08600; --green: #1f8a4c; --red: #c0392b;
+    --s1: #1d5fd6; --s2: #e08600; --s3: #7b3fc4; --s4: #0e8c8c; --s5: #1f8a4c;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { min-height: 100dvh; display: flex; flex-direction: column; }
+  header { background: var(--navy); color: #fff; padding: calc(16px + env(safe-area-inset-top)) 18px 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: .2px; font-size: 15px; opacity: .9; }
+  .brand i { width: 30px; height: 30px; border-radius: 9px; background: var(--amber); display: grid; place-items: center; font-style: normal; font-size: 13px; color: var(--navy); font-weight: 900; }
+  header h1 { margin: 16px 0 0; font-size: 26px; line-height: 1.2; }
+  main { flex: 1; padding: 0 16px calc(28px + env(safe-area-inset-bottom)); margin-top: -46px; max-width: 560px; width: 100%; margin-left: auto; margin-right: auto; }
+  .card { background: var(--card); border-radius: 18px; padding: 18px; box-shadow: 0 6px 20px rgba(15,31,58,.08); }
+  .ctn { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-weight: 800; font-size: 25px; letter-spacing: .5px; }
+  .ctn small { font-family: system-ui; font-size: 15px; color: var(--muted); font-weight: 700; margin-left: 6px; letter-spacing: 0; }
+  .client { font-size: 20px; font-weight: 800; margin-top: 10px; }
+  .client span { display: block; font-size: 17px; color: var(--muted); font-weight: 650; margin-top: 2px; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 14px 0 0; font-size: 16px; }
+  dt { color: var(--muted); } dd { margin: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+  .dots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 18px 0 6px; }
+  .dots div { height: 8px; border-radius: 4px; background: #d4dae4; }
+  .dots div.on { background: var(--green); }
+  .dots-l { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-weight: 700; }
+  .big { width: 100%; border: 0; border-radius: 22px; color: #fff; padding: 26px 18px; margin-top: 18px; display: grid; justify-items: center; gap: 8px; font-size: 24px; font-weight: 900; letter-spacing: .3px; text-transform: uppercase; box-shadow: 0 10px 24px rgba(15,31,58,.18); cursor: pointer; }
+  .big .e { font-size: 54px; line-height: 1; }
+  .big small { font-size: 15px; font-weight: 650; text-transform: none; opacity: .92; letter-spacing: 0; }
+  .big:active { transform: scale(.98); }
+  .big:disabled { opacity: .45; }
+  .big:focus-visible, .photo:focus-visible, .link:focus-visible { outline: 4px solid #ffd27a; outline-offset: 3px; }
+  .b-en_livraison { background: var(--s1); } .b-chez_client { background: var(--s2); } .b-decharge { background: var(--s3); } .b-vide_retour { background: var(--s4); } .b-restitue { background: var(--s5); }
+  .photos { display: grid; gap: 12px; margin-top: 18px; }
+  .photo { width: 100%; display: grid; grid-template-columns: 56px 1fr 34px; align-items: center; gap: 12px; text-align: left; padding: 16px; border-radius: 18px; border: 2px dashed #b7c1d1; background: #fff; font-size: 18px; font-weight: 800; color: var(--ink); cursor: pointer; }
+  .photo .n { width: 56px; height: 56px; border-radius: 14px; display: grid; place-items: center; background: var(--bg); font-size: 28px; }
+  .photo small { display: block; font-size: 14px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+  .photo .ok { font-size: 26px; }
+  .photo.done { border-style: solid; border-color: var(--green); background: #eef8f2; }
+  .photo.done .n { background: var(--green); color: #fff; }
+  .link { display: block; margin: 18px auto 0; background: none; border: 0; color: var(--muted); font-size: 16px; font-weight: 700; text-decoration: underline; padding: 10px; cursor: pointer; }
+  .side { display: flex; gap: 10px; align-items: center; margin-top: 14px; padding: 14px; border-radius: 14px; background: #fff; border: 1px solid var(--line); font-size: 16px; font-weight: 700; width: 100%; text-align: left; color: var(--ink); cursor: pointer; }
+  .msg { text-align: center; padding: 34px 12px; }
+  .msg .e { font-size: 70px; }
+  .msg h2 { margin: 10px 0 6px; font-size: 24px; }
+  .msg p { margin: 0; color: var(--muted); font-size: 17px; line-height: 1.45; }
+  .note { margin-top: 14px; padding: 12px 14px; border-radius: 12px; font-size: 15px; font-weight: 650; line-height: 1.4; }
+  .note.warn { background: #fff4e0; color: #8a5200; }
+  .note.err { background: #fdecea; color: var(--red); }
+  .history { margin-top: 18px; font-size: 15px; color: var(--muted); }
+  .history div { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
+  .history b { color: var(--ink); }
+  #ok { position: fixed; inset: 0; background: rgba(31,138,76,.96); color: #fff; display: none; place-items: center; text-align: center; z-index: 10; }
+  #ok.show { display: grid; animation: pop .25s ease-out; }
+  #ok .e { font-size: 120px; line-height: 1; }
+  #ok h2 { font-size: 30px; margin: 12px 0 0; }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { #ok.show { animation: none; } .big:active { transform: none; } }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><i>YM</i>YM-TRANSIT</div>
+  <h1 id="hello">Bonjour</h1>
+</header>
+<main id="main"><div class="card msg"><p>Chargement…</p></div></main>
+<div id="ok" role="status" aria-live="assertive"><div><div class="e">✓</div><h2 id="ok-t">C'est noté</h2></div></div>
+<input type="file" accept="image/*" capture="environment" id="cam" class="hidden">
+
+<script>
+(() => {
+  const token = location.pathname.split('/').filter(Boolean).pop();
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ORDER = ['en_livraison', 'chez_client', 'decharge', 'vide_retour', 'restitue'];
+  const BTN = {
+    en_livraison: { e: '🚛', t: 'Je pars livrer', s: 'Appuyez quand vous quittez le port' },
+    chez_client: { e: '🏭', t: 'Je suis chez le client', s: 'Appuyez dès que vous arrivez' },
+    decharge: { e: '📦', t: 'Conteneur déchargé', s: 'Appuyez quand le déchargement est fini' },
+    vide_retour: { e: '🔄', t: 'Je ramène le vide', s: 'Appuyez quand vous partez vers le dépôt' },
+    restitue: { e: '✅', t: 'Vide rendu', s: '' }
+  };
+  const SHORT = ['Départ', 'Client', 'Déchargé', 'Retour', 'Rendu'];
+  const DOC_ICON = { eir_plein: '📄', eir_vide: '📄', bon_livraison: '🧾' };
+  let V = null, busy = false, pendingDoc = null;
+  const PKEY = 'ymt-c-pending-' + token;
+
+  async function api(method, url, body, form) {
+    const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: form || (body ? JSON.stringify(body) : undefined) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.error || 'Erreur'), { status: r.status, data: j });
+    return j;
+  }
+  const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (_) {} };
+  function say(t) { try { const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; u.rate = 1; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (_) {} }
+  function flash(text) {
+    $('ok-t').textContent = text; $('ok').classList.add('show');
+    buzz([40, 60, 40]); say(text + (V && V.driver ? ', merci ' + V.driver : ''));
+    setTimeout(() => $('ok').classList.remove('show'), 1600);
+  }
+
+  function render(err) {
+    const v = V;
+    $('hello').textContent = v.driver ? `Bonjour ${v.driver}` : 'Bonjour';
+    const doneSet = new Set(v.done.map(d => d.step));
+    const dots = ORDER.map(k => `<div class="${doneSet.has(k) ? 'on' : ''}"></div>`).join('');
+    const info = `<div class="ctn">${esc(v.container)}${v.size ? `<small>${esc(v.size)}'${v.line ? ' · ' + esc(v.line) : ''}</small>` : ''}</div>
+      <div class="client">${esc(v.client || '—')}<span>${esc(v.town || '')}</span></div>
+      <dl><dt>Marchandise</dt><dd>${esc(v.goods || '—')}</dd><dt>BL</dt><dd>${esc(v.bl || '—')}</dd>${v.truck ? `<dt>Camion</dt><dd>${esc(v.truck)}</dd>` : ''}</dl>
+      <div class="dots" aria-hidden="true">${dots}</div><div class="dots-l" aria-hidden="true">${SHORT.map(s => `<span>${s}</span>`).join('')}</div>`;
+    let action = '';
+    const pend = readPending();
+    if (v.finished) {
+      action = `<div class="msg"><div class="e">${v.status === 'restitue' ? '🎉' : 'ℹ️'}</div><h2>${v.status === 'restitue' ? 'Terminé' : 'Information'}</h2><p>${esc(v.finished)}</p></div>`;
+    } else if (v.next === 'restitue') {
+      const all = Object.values(v.docs).every(Boolean);
+      action = `<h2 style="margin:20px 0 0;font-size:21px">Au dépôt : prenez 3 photos</h2>
+        <div class="photos">${Object.keys(v.doc_labels).map((k, i) => `<button class="photo ${v.docs[k] ? 'done' : ''}" data-doc="${k}">
+          <span class="n">${v.docs[k] ? '✓' : DOC_ICON[k]}</span><span>${i + 1}. ${esc(v.doc_labels[k].split(' — ')[0].replace(' signé', ''))}<small>${esc(v.doc_labels[k].split(' — ')[1] || 'signé par le client')}${v.docs[k] ? ' · reçue ✓' : ' · appuyez pour photographier'}</small></span>
+          <span class="ok">${v.docs[k] ? '' : '📷'}</span></button>`).join('')}</div>
+        <button class="big b-restitue" id="go" ${all ? '' : 'disabled'}><span class="e">✅</span>Vide rendu<small>${all ? 'Appuyez pour terminer' : 'Prenez d\'abord les 3 photos'}</small></button>`;
+    } else if (v.next) {
+      const b = BTN[v.next];
+      action = `<button class="big b-${v.next}" id="go"><span class="e">${b.e}</span>${b.t}<small>${b.s}</small></button>`;
+      if (!v.docs.eir_plein && ['en_livraison', 'chez_client'].includes(v.next)) action += `<button class="side" data-doc="eir_plein">📄 Photographier l'EIR plein maintenant <span style="margin-left:auto;color:var(--muted)">facultatif</span></button>`;
+    }
+    const hist = v.done.length ? `<div class="history">${v.done.map(d => `<div><span>${esc(d.label)}</span><b>${esc(d.at || '✓')}</b></div>`).join('')}</div>` : '';
+    $('main').innerHTML = `<div class="card">${info}${err ? `<div class="note err">${esc(err)}</div>` : ''}${pend ? `<div class="note warn">Pas de réseau : « ${esc(BTN[pend].t)} » sera envoyé dès que le réseau revient. Gardez cette page ouverte.</div>` : ''}${action}
+      ${v.undo ? `<button class="link" id="undo">Je me suis trompé (annuler « ${esc(v.undo.label)} »)</button>` : ''}${hist}</div>`;
+    const go = $('go');
+    if (go) go.onclick = () => step(v.next);
+    document.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => { pendingDoc = b.dataset.doc; $('cam').click(); });
+    if ($('undo')) $('undo').onclick = undo;
+  }
+
+  // ── Étape (avec file d'attente si pas de réseau) ──
+  const readPending = () => { try { return localStorage.getItem(PKEY); } catch (_) { return null; } };
+  const setPending = s => { try { s ? localStorage.setItem(PKEY, s) : localStorage.removeItem(PKEY); } catch (_) {} };
+  async function step(s) {
+    if (busy) return; busy = true;
+    const go = $('go'); if (go) go.disabled = true;
+    try {
+      V = await api('POST', `/api/c/${token}/step`, { step: s });
+      setPending(null);
+      flash(s === 'restitue' ? 'Vide rendu, c\'est terminé' : 'C\'est noté');
+      render();
+    } catch (e) {
+      if (!e.status) { setPending(s); render(); }
+      else { buzz([30, 30, 30]); render(e.message); }
+    } finally { busy = false; }
+  }
+  async function undo() {
+    try { V = await api('POST', `/api/c/${token}/undo`); buzz(30); render(); } catch (e) { render(e.message); }
+  }
+  async function retryPending() {
+    const s = readPending();
+    if (!s || busy || !V || V.next !== s) { if (s && V && V.next !== s && !V.finished) setPending(null); return; }
+    await step(s);
+  }
+
+  // ── Photos (compressées avant l'envoi) ──
+  function compress(file) {
+    return new Promise(res => {
+      const url = URL.createObjectURL(file), im = new Image();
+      im.onload = () => {
+        const sc = Math.min(1, 1800 / Math.max(im.width, im.height)), cv = document.createElement('canvas');
+        cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc);
+        cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
+        cv.toBlob(b => res(b || file), 'image/jpeg', .82);
+      };
+      im.onerror = () => res(file);
+      im.src = url;
+    });
+  }
+  $('cam').onchange = async e => {
+    const f = e.target.files && e.target.files[0]; e.target.value = '';
+    if (!f || !pendingDoc) return;
+    const type = pendingDoc; pendingDoc = null;
+    $('main').querySelector('.card').insertAdjacentHTML('beforeend', '<div class="note warn" id="up">Envoi de la photo…</div>');
+    try {
+      const fd = new FormData(); fd.append('type', type); fd.append('file', await compress(f), type + '.jpg');
+      V = await api('POST', `/api/c/${token}/doc`, null, fd);
+      buzz(40); render();
+    } catch (err) { render(err.status ? err.message : 'Pas de réseau : la photo n\'est pas partie. Réessayez quand le réseau revient.'); }
+  };
+
+  async function load() {
+    try { V = await api('GET', `/api/c/${token}`); render(); retryPending(); }
+    catch (e) { $('main').innerHTML = `<div class="card msg"><div class="e">${e.status ? '🔗' : '📶'}</div><h2>${e.status ? 'Lien non valable' : 'Pas de réseau'}</h2><p>${esc(e.status ? e.message : 'Vérifiez votre connexion puis rouvrez le lien.')}</p></div>`; }
+  }
+  window.addEventListener('online', retryPending);
+  setInterval(retryPending, 20000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+  load();
+})();
+</script>
+</body>
+</html>

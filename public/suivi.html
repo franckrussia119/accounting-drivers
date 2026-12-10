@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1f3a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="YMT Suivi">
+<title>YMT Suivi</title>
+<link rel="manifest" href="/suivi-manifest.webmanifest">
+<link rel="icon" href="/icons/port-192.png">
+<link rel="apple-touch-icon" href="/icons/port-192.png">
+<style>
+  :root {
+    --navy: #0f1f3a; --navy-2: #1b2f52; --ink: #13233f; --muted: #5b6b85; --line: #dde3ec; --bg: #eef1f6; --card: #fff;
+    --amber: #e08600; --amber-soft: #fff4e0; --green: #1f8a4c; --green-soft: #e8f6ee; --red: #c0392b; --red-soft: #fdecea; --wa: #1fa855; --blue-soft: #e8f0fd;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 16px; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .hidden { display: none !important; }
+  .wrap { max-width: 640px; margin: 0 auto; }
+  header { background: var(--navy); color: #fff; padding: calc(14px + env(safe-area-inset-top)) 16px 16px; position: sticky; top: 0; z-index: 5; }
+  .hrow { display: flex; align-items: center; gap: 10px; }
+  .brand { width: 34px; height: 34px; border-radius: 10px; background: var(--amber); color: var(--navy); font-weight: 900; font-size: 13px; display: grid; place-items: center; flex: none; }
+  header h1 { margin: 0; font-size: 19px; }
+  header small { color: #a9b8d0; font-size: 13px; }
+  .grow { flex: 1; min-width: 0; }
+  .pill { border: 0; border-radius: 999px; padding: 7px 11px; font-size: 13px; font-weight: 750; background: rgba(255,255,255,.1); color: #fff; }
+  .pill.off { background: var(--amber); color: var(--navy); }
+  main { padding: 14px 14px calc(96px + env(safe-area-inset-bottom)); }
+  .tabbar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, 1fr); padding-bottom: env(safe-area-inset-bottom); z-index: 6; }
+  .tabbar button { border: 0; background: none; padding: 9px 4px 10px; display: grid; justify-items: center; gap: 3px; font-size: 12px; font-weight: 750; color: var(--muted); position: relative; cursor: pointer; }
+  .tabbar button.on { color: var(--navy); }
+  .tabbar button.on::before { content: ""; position: absolute; top: 0; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: var(--amber); }
+  .tabbar .ico { font-size: 21px; line-height: 1; }
+  .tabbar .cnt { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--red); color: #fff; font-size: 11px; display: grid; place-items: center; border: 2px solid #fff; }
+  h2.sec { font-size: 15px; margin: 18px 4px 10px; color: var(--muted); font-weight: 800; }
+  .item, .card { background: var(--card); border-radius: 16px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(15,31,58,.05); border: 1px solid var(--line); }
+  .item.k-retard { border: 1.5px solid #efb0a8; }
+  .item.k-depart { border-left: 5px solid #1d5fd6; }
+  .item.k-cp_dechargement, .item.k-cp_retour { border-left: 5px solid var(--amber); }
+  .item.k-event { border-left: 5px solid var(--green); }
+  .item.hl { box-shadow: 0 0 0 3px var(--amber); }
+  .it-h { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); font-weight: 700; }
+  .chip { display: inline-block; padding: 3px 8px; border-radius: 7px; background: var(--blue-soft); color: var(--navy); font-size: 12px; font-weight: 800; }
+  .chip.amber { background: var(--amber-soft); color: #8a5200; } .chip.red { background: var(--red-soft); color: var(--red); } .chip.green { background: var(--green-soft); color: var(--green); } .chip.grey { background: #eceff4; color: var(--muted); }
+  .it-h time { margin-left: auto; }
+  .item h3 { margin: 8px 0 8px; font-size: 16.5px; line-height: 1.3; }
+  .pre { white-space: pre-wrap; font-size: 14.5px; line-height: 1.45; background: #f6f8fb; border-radius: 12px; padding: 10px 12px; max-height: 9.5em; overflow: hidden; position: relative; cursor: pointer; }
+  .pre.open { max-height: none; }
+  .pre:not(.open)::after { content: "Voir tout"; position: absolute; right: 0; bottom: 0; left: 0; padding: 18px 12px 6px; text-align: right; font-size: 12.5px; font-weight: 800; color: var(--navy); background: linear-gradient(transparent, #f6f8fb 60%); }
+  .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .btn { border: 0; border-radius: 12px; padding: 12px 10px; font-weight: 800; font-size: 14.5px; display: flex; align-items: center; justify-content: center; gap: 7px; cursor: pointer; min-height: 48px; text-align: center; line-height: 1.2; }
+  .btn:disabled { opacity: .5; }
+  .btn:focus-visible, .tabbar button:focus-visible, .rsn button:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+  .b-wa { background: var(--wa); color: #fff; }
+  .b-wa.sent, .b-group.sent { background: var(--green-soft); color: var(--green); }
+  .b-group { background: var(--navy); color: #fff; }
+  .b-ghost { background: #fff; border: 1.5px solid var(--line); color: var(--ink); }
+  .b-amber { background: var(--amber); color: var(--navy); }
+  .b-full { grid-column: 1 / -1; }
+  .mini { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+  .field { margin-top: 10px; }
+  .field label { display: block; font-size: 13px; font-weight: 750; color: var(--muted); margin-bottom: 5px; }
+  .in { width: 100%; border: 1.5px solid var(--line); border-radius: 11px; padding: 11px 12px; background: #fff; font-size: 16px; }
+  .in:focus { outline: none; border-color: var(--navy); box-shadow: 0 0 0 3px rgba(15,31,58,.1); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .rsn { display: flex; flex-wrap: wrap; gap: 7px; }
+  .rsn button { border: 1.5px solid var(--line); background: #fff; border-radius: 10px; padding: 8px 10px; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+  .rsn button.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .box { border-radius: 12px; padding: 10px 12px; margin-top: 10px; font-size: 14px; }
+  .box.amber { background: var(--amber-soft); color: #8a5200; } .box.green { background: var(--green-soft); color: var(--green); } .box.red { background: var(--red-soft); color: var(--red); }
+  .empty { text-align: center; padding: 50px 20px; color: var(--muted); }
+  .empty b { display: block; color: var(--ink); font-size: 18px; margin: 10px 0 4px; }
+  .empty .e { font-size: 46px; }
+  .ctn-card { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; cursor: pointer; width: 100%; text-align: left; }
+  .ctn-card .n { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 800; font-size: 16px; }
+  .ctn-card .m { grid-column: 1 / -1; color: var(--muted); font-size: 14px; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; background: #e2e7ef; border-radius: 12px; padding: 3px; margin-bottom: 12px; }
+  .seg button { border: 0; background: none; padding: 9px; border-radius: 10px; font-weight: 800; font-size: 14px; color: var(--muted); cursor: pointer; }
+  .seg button.on { background: #fff; color: var(--navy); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  /* Feuille de détail */
+  .sheet { position: fixed; inset: 0; background: var(--bg); z-index: 20; overflow-y: auto; transform: translateY(100%); transition: transform .22s ease; visibility: hidden; }
+  .sheet.open { transform: none; visibility: visible; }
+  @media (prefers-reduced-motion: reduce) { .sheet { transition: none; } }
+  .sheet header { position: sticky; }
+  .icon-btn { border: 0; background: rgba(255,255,255,.12); color: #fff; width: 40px; height: 40px; border-radius: 12px; font-size: 20px; cursor: pointer; flex: none; }
+  .tl { list-style: none; margin: 0; padding: 0 0 0 22px; position: relative; }
+  .tl::before { content: ""; position: absolute; left: 7px; top: 8px; bottom: 8px; width: 2px; background: var(--line); }
+  .tl li { position: relative; padding: 6px 0; display: flex; justify-content: space-between; gap: 10px; font-size: 15px; color: var(--muted); }
+  .tl li::before { content: ""; position: absolute; left: -21px; top: 11px; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid #c4ccd8; }
+  .tl li.done { color: var(--ink); font-weight: 700; } .tl li.done::before { background: var(--green); border-color: var(--green); }
+  .tl li b { font-weight: 650; color: var(--muted); font-size: 13.5px; white-space: nowrap; }
+  dl.kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: 14.5px; }
+  dl.kv dt { color: var(--muted); } dl.kv dd { margin: 0; text-align: right; font-weight: 700; overflow-wrap: anywhere; }
+  .docs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .doc { border-radius: 12px; border: 1.5px dashed var(--line); background: #fff; aspect-ratio: 3/4; display: grid; place-items: center; text-align: center; font-size: 12px; color: var(--muted); font-weight: 700; overflow: hidden; padding: 4px; position: relative; cursor: pointer; }
+  .doc img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .doc span { position: relative; background: rgba(255,255,255,.88); border-radius: 6px; padding: 2px 5px; }
+  .doc.has { border-style: solid; border-color: var(--green); }
+  table.z { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.z td { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.z .in { padding: 8px; font-size: 14px; }
+  table.z .h { width: 64px; text-align: right; }
+  .toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: #fff; padding: 12px 16px; border-radius: 12px; font-weight: 700; font-size: 14.5px; z-index: 40; max-width: calc(100% - 32px); box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+  .toast.err { background: var(--red); }
+  .login { min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: var(--navy); }
+  .login form { width: 100%; max-width: 380px; background: #fff; border-radius: 20px; padding: 26px 22px; }
+  .login h1 { margin: 0 0 4px; font-size: 22px; }
+  .stat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .stat div { background: rgba(255,255,255,.08); border-radius: 12px; padding: 8px 10px; }
+  .stat b { display: block; font-size: 20px; }
+  .stat span { font-size: 12px; color: #a9b8d0; }
+  .bar { height: 8px; border-radius: 4px; background: var(--red); opacity: .8; }
+</style>
+</head>
+<body>
+
+<div id="v-login" class="login hidden">
+  <form id="lg">
+    <div class="brand" style="margin-bottom:14px">YM</div>
+    <h1>Suivi des chauffeurs</h1>
+    <p style="color:var(--muted);margin:0 0 16px">Connectez-vous avec votre compte YM-TRANSIT (superadmin ou bureau).</p>
+    <div class="field"><label for="lg-u">Identifiant</label><input id="lg-u" class="in" autocomplete="username" autocapitalize="none" required></div>
+    <div class="field"><label for="lg-p">Mot de passe</label><input id="lg-p" class="in" type="password" autocomplete="current-password" required></div>
+    <button class="btn b-amber" style="width:100%;margin-top:16px" type="submit">Se connecter</button>
+    <div id="lg-err" class="box red hidden"></div>
+  </form>
+</div>
+
+<div id="v-app" class="hidden">
+  <header><div class="wrap">
+    <div class="hrow"><div class="brand">YM</div><div class="grow"><h1>Suivi chauffeurs</h1><small id="h-sub"></small></div><button class="pill off" id="notif">🔔 Activer</button></div>
+    <div class="stat" id="h-stat"></div>
+  </div></header>
+  <main class="wrap" id="main"></main>
+  <nav class="tabbar" aria-label="Navigation">
+    <button data-tab="todo" class="on"><span class="ico">📥</span>À faire<i class="cnt hidden" id="c-todo"></i></button>
+    <button data-tab="ctn"><span class="ico">🚛</span>Conteneurs</button>
+    <button data-tab="delays"><span class="ico">⚠️</span>Retards<i class="cnt hidden" id="c-delays"></i></button>
+    <button data-tab="settings"><span class="ico">⚙️</span>Réglages</button>
+  </nav>
+</div>
+
+<section id="v-detail" class="sheet" aria-hidden="true">
+  <header><div class="wrap hrow"><button class="icon-btn" id="d-back" aria-label="Retour">‹</button><div class="grow"><h1 id="d-title" style="font-family:ui-monospace,Menlo,monospace">Conteneur</h1><small id="d-sub"></small></div></div></header>
+  <main class="wrap" id="d-main"></main>
+</section>
+<input type="file" accept="image/*,application/pdf" id="file" class="hidden">
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const wa = s => esc(s).replace(/\*([^*\n]+)\*/g, '<b>$1</b>');
+  const fcfa = n => Math.round(+n || 0).toLocaleString('fr-FR');
+  const digits = v => String(v || '').replace(/[^\d]/g, '');
+  const S = { tab: 'todo', meta: null, inbox: null, ctnScope: 'open', highlight: null, detail: null };
+
+  async function api(method, url, body, form) {
+    const r = await fetch(url, { method, credentials: 'same-origin', headers: body ? { 'Content-Type': 'application/json' } : {}, body: form || (body ? JSON.stringify(body) : undefined) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) { showLogin(); throw new Error('Session expirée.'); }
+    if (!r.ok) throw Object.assign(new Error(j.error || `Erreur ${r.status}`), { data: j });
+    return j;
+  }
+  let tt;
+  function toast(m, err) { document.querySelectorAll('.toast').forEach(t => t.remove()); const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.setAttribute('role', 'status'); t.textContent = m; document.body.appendChild(t); clearTimeout(tt); tt = setTimeout(() => t.remove(), 3200); }
+  const ago = iso => { if (!iso) return ''; const m = Math.round((Date.now() - Date.parse(iso.replace(' ', 'T') + (iso.includes('Z') || iso.includes('+') ? '' : 'Z'))) / 60000); return m < 1 ? 'à l\'instant' : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `il y a ${Math.round(m / 1440)} j`; };
+  const fullLink = p => p ? location.origin + p : '';
+
+  // ── WhatsApp ───────────────────────────────────────────────────────────────
+  function openWa(phone, text) {
+    const url = `https://wa.me/${phone || ''}?text=${encodeURIComponent(text)}`;
+    const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+  }
+  async function copy(text) { try { await navigator.clipboard.writeText(text); toast('Copié : collez-le dans WhatsApp'); } catch (_) { toast('Copie impossible sur ce téléphone', true); } }
+
+  // ── Connexion ──────────────────────────────────────────────────────────────
+  function showLogin() { $('v-app').classList.add('hidden'); $('v-login').classList.remove('hidden'); }
+  $('lg').onsubmit = async e => {
+    e.preventDefault();
+    try {
+      const r = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: $('lg-u').value.trim(), password: $('lg-p').value }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Identifiants incorrects.');
+      start();
+    } catch (err) { $('lg-err').textContent = err.message; $('lg-err').classList.remove('hidden'); }
+  };
+
+  async function start() {
+    const me = await fetch('/api/auth/me').then(r => r.ok ? r.json() : null).catch(() => null);
+    if (!me || !me.authenticated) return showLogin();
+    if (!['superadmin', 'editor'].includes(me.user.role)) { showLogin(); $('lg-err').textContent = 'Cette application est réservée au superadmin et au bureau.'; $('lg-err').classList.remove('hidden'); return; }
+    $('v-login').classList.add('hidden'); $('v-app').classList.remove('hidden');
+    $('h-sub').textContent = `${me.user.full_name || me.user.username} · ${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}`;
+    S.meta = await api('GET', '/api/followup/meta');
+    const qp = new URLSearchParams(location.search);
+    if (qp.get('item')) S.highlight = +qp.get('item');
+    await refresh();
+    paintNotif();
+    if (qp.get('ctn')) openDetail(+qp.get('ctn'));
+    history.replaceState(null, '', '/suivi');
+  }
+
+  async function refresh() {
+    try { S.inbox = await api('GET', '/api/followup/inbox'); } catch (_) { return; }
+    const c = S.inbox.counts;
+    $('c-todo').textContent = c.todo; $('c-todo').classList.toggle('hidden', !c.todo);
+    $('c-delays').textContent = c.reasons_missing; $('c-delays').classList.toggle('hidden', !c.reasons_missing);
+    const n = k => S.inbox.items.filter(i => i.kind === k).length;
+    $('h-stat').innerHTML = `<div><b>${n('depart') + n('cp_dechargement') + n('cp_retour')}</b><span>liens à envoyer</span></div><div><b>${n('event')}</b><span>rapports au groupe</span></div><div><b>${c.reasons_missing}</b><span>motifs de retard</span></div>`;
+    if (S.tab === 'todo') renderTodo();
+  }
+
+  // ── Onglets ────────────────────────────────────────────────────────────────
+  document.querySelectorAll('.tabbar button').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+  function switchTab(t) {
+    S.tab = t;
+    document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+    window.scrollTo(0, 0);
+    ({ todo: renderTodo, ctn: renderCtn, delays: renderDelays, settings: renderSettings })[t]();
+  }
+
+  // ═════════════ À FAIRE ═════════════
+  const KIND = { depart: ['Nouvelle sortie', ''], cp_dechargement: ['Contrôle : déchargement', 'amber'], cp_retour: ['Contrôle : retour du vide', 'amber'], event: ['Le chauffeur a confirmé', 'green'], retard: ['Retard : motif à saisir', 'red'] };
+  function renderTodo() {
+    const items = (S.inbox && S.inbox.items) || [];
+    if (!items.length) { $('main').innerHTML = `<div class="empty"><div class="e">✅</div><b>Tout est envoyé</b>Vous serez prévenu à la prochaine sortie, au prochain contrôle ou à la prochaine confirmation d'un chauffeur.</div>`; return; }
+    $('main').innerHTML = items.map(itemHtml).join('');
+    items.forEach(wireItem);
+    if (S.highlight) { const el = document.querySelector(`[data-item="${S.highlight}"]`); if (el) { el.classList.add('hl'); el.scrollIntoView({ block: 'center' }); } S.highlight = null; }
+  }
+  function itemHtml(it) {
+    const [kl, kc] = KIND[it.kind] || [it.kind, ''];
+    const d = it.driver;
+    const reasons = S.meta.reasons;
+    let extra = '';
+    if (it.kind === 'retard' && it.delay) {
+      extra += `<div class="box red">Étape en retard : <b>${esc(it.delay.stage_label)}</b> · attendue le ${esc(it.delay.due)} · ${esc(it.delay.driver || '')}</div>
+        <div class="field"><label>Motif du retard ${it.delay.reason_code ? '✓' : '(obligatoire)'}</label><div class="rsn" data-rsn="${it.id}">${Object.entries(reasons).map(([k, v]) => `<button type="button" data-v="${k}" class="${it.delay.reason_code === k ? 'on' : ''}">${esc(v)}</button>`).join('')}</div></div>
+        <div class="field"><textarea class="in" rows="2" data-note="${it.id}" placeholder="Précision (facultatif, obligatoire pour « Autre »)">${esc(it.delay.note || '')}</textarea></div>
+        <button class="btn b-amber b-full" style="width:100%;margin-top:8px" data-savereason="${it.id}">${it.delay.reason_code ? 'Modifier le motif' : 'Enregistrer le motif'}</button>`;
+    }
+    if (d && d.needs_return_driver !== undefined && it.kind === 'cp_retour' && !it.sent_driver_at) {
+      const def = it.container.return_driver_id || it.container.driver_id;
+      extra += `<div class="row2" style="margin-top:10px"><div class="field" style="margin:0"><label>Qui ramène le vide ?</label><select class="in" data-rdrv="${it.id}">${S.meta.drivers.map(x => `<option value="${x.id}" ${x.id === def ? 'selected' : ''}>${esc(x.name)}${x.assigned_truck ? ' · ' + esc(x.assigned_truck) : ''}</option>`).join('')}</select></div>
+        <div class="field" style="margin:0"><label>Frais de route (FCFA)</label><input class="in" inputmode="numeric" data-rfr="${it.id}" placeholder="0"></div></div>
+        <div class="mini">Les frais de route sont enregistrés en avance sur le compte du chauffeur. Le retour n'a pas de recette.</div>`;
+    }
+    const drvBtn = d && (d.text || it.kind === 'cp_retour') ? `<button class="btn b-wa ${it.sent_driver_at ? 'sent' : ''}" data-drv="${it.id}">${it.sent_driver_at ? '✓ Envoyé au chauffeur' : it.kind === 'cp_retour' ? '📲 Confier et envoyer' : `📲 Envoyer à ${esc((d.name || 'chauffeur').split(' ').pop())}`}</button>` : '';
+    const grpBtn = `<button class="btn b-group ${it.sent_group_at ? 'sent' : ''}" data-grp="${it.id}">${it.sent_group_at ? '✓ Partagé au groupe' : '👥 Partager au groupe'}</button>`;
+    return `<article class="item k-${it.kind}" data-item="${it.id}">
+      <div class="it-h"><span class="chip ${kc}">${kl}</span><time>${ago(it.created_at)}</time></div>
+      <h3>${esc(it.title)}</h3>
+      <div class="pre" data-pre>${wa(it.group_text)}</div>
+      ${extra}
+      ${d && !d.phone && d.text ? '<div class="mini">Numéro du chauffeur inconnu : WhatsApp vous demandera de choisir le contact. Ajoutez son numéro dans sa fiche chauffeur.</div>' : ''}
+      <div class="acts">${drvBtn}${grpBtn}<button class="btn b-ghost" data-copy="${it.id}">Copier</button><button class="btn b-ghost" data-open="${it.container.id}">Détails</button></div>
+      <button class="btn b-ghost b-full" style="width:100%;margin-top:8px;min-height:40px;font-size:13.5px" data-done="${it.id}">Terminé, retirer de la liste</button>
+    </article>`;
+  }
+  function wireItem(it) {
+    const el = document.querySelector(`[data-item="${it.id}"]`);
+    if (!el) return;
+    el.querySelector('[data-pre]').onclick = e => e.currentTarget.classList.toggle('open');
+    const q = s => el.querySelector(s);
+    if (q('[data-rfr]')) q('[data-rfr]').oninput = e => { const n = digits(e.target.value); e.target.value = n ? fcfa(n) : ''; };
+    if (q(`[data-rsn="${it.id}"]`)) q(`[data-rsn="${it.id}"]`).querySelectorAll('button').forEach(b => b.onclick = () => { q(`[data-rsn="${it.id}"]`).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
+    if (q('[data-savereason]')) q('[data-savereason]').onclick = async () => {
+      const on = q(`[data-rsn="${it.id}"] button.on`);
+      if (!on) return toast('Choisissez un motif.', true);
+      try { await api('POST', `/api/followup/delays/${it.delay.id}`, { reason_code: on.dataset.v, note: q(`[data-note="${it.id}"]`).value }); toast('Motif enregistré'); refresh(); } catch (e) { toast(e.message, true); }
+    };
+    if (q('[data-drv]')) q('[data-drv]').onclick = async () => {
+      try {
+        let phone = it.driver.phone, text = it.driver.text, path = it.driver.link_path;
+        if (it.kind === 'cp_retour') {
+          const r = await api('POST', `/api/followup/containers/${it.container.id}/return`, { driver_id: q(`[data-rdrv="${it.id}"]`) ? q(`[data-rdrv="${it.id}"]`).value : (it.container.return_driver_id || it.container.driver_id), frais_route: q(`[data-rfr="${it.id}"]`) ? digits(q(`[data-rfr="${it.id}"]`).value) : 0 });
+          phone = r.phone; text = r.text; path = r.link_path;
+        }
+        openWa(phone, text.replace('{{LIEN}}', fullLink(path)));
+        await api('POST', `/api/followup/items/${it.id}/sent`, { target: 'driver' });
+        setTimeout(refresh, 600);
+      } catch (e) { toast(e.message, true); }
+    };
+    q('[data-grp]').onclick = async () => {
+      openWa('', it.group_text);
+      try { await api('POST', `/api/followup/items/${it.id}/sent`, { target: 'group' }); setTimeout(refresh, 600); } catch (e) { toast(e.message, true); }
+    };
+    q('[data-copy]').onclick = () => copy(it.group_text + (it.driver && it.driver.text ? '\n\n— Message au chauffeur —\n' + it.driver.text.replace('{{LIEN}}', fullLink(it.driver.link_path)) : ''));
+    q('[data-open]').onclick = () => openDetail(it.container.id);
+    q('[data-done]').onclick = async () => { try { await api('POST', `/api/followup/items/${it.id}/done`); refresh(); } catch (e) { toast(e.message, true); } };
+  }
+
+  // ═════════════ CONTENEURS ═════════════
+  async function renderCtn() {
+    $('main').innerHTML = `<div class="seg"><button data-s="open" class="${S.ctnScope === 'open' ? 'on' : ''}">En cours</button><button data-s="closed" class="${S.ctnScope === 'closed' ? 'on' : ''}">Terminés</button></div><div id="ctn-list"><div class="empty">Chargement…</div></div>`;
+    $('main').querySelectorAll('.seg button').forEach(b => b.onclick = () => { S.ctnScope = b.dataset.s; renderCtn(); });
+    try {
+      const list = await api('GET', `/api/followup/containers?scope=${S.ctnScope}`);
+      if (!list.length) { $('ctn-list').innerHTML = `<div class="empty"><div class="e">🚛</div><b>Aucun conteneur ${S.ctnScope === 'open' ? 'en cours' : 'terminé'}</b>Les conteneurs apparaissent dès que l'agent au port enregistre une sortie.</div>`; return; }
+      $('ctn-list').innerHTML = list.map(c => `<button class="card ctn-card" data-id="${c.id}">
+        <span class="n">${esc(c.number)}${c.size ? ` <small style="font-family:system-ui;color:var(--muted)">${esc(c.size)}'</small>` : ''}</span>
+        <span>${c.status === 'restitue' ? '<span class="chip green">Rendu</span>' : c.late ? '<span class="chip red">En retard</span>' : `<span class="chip">${esc(c.status_label)}</span>`}</span>
+        <span class="m">${esc(c.client || '—')}${c.town ? ' · ' + esc(c.town) : ''} — ${esc([c.truck, c.driver].filter(Boolean).join(' · '))}${c.return_driver ? ' · retour : ' + esc(c.return_driver) : ''}</span>
+        <span class="m">${c.status === 'restitue' ? `Sortie ${esc(c.exit)}` : `Prochaine étape : <b>${esc(c.next_label || '—')}</b> · attendue ${esc(c.next_due || '—')}`}${c.delays_open ? ` · <b style="color:var(--red)">${c.delays_open} motif(s) à saisir</b>` : ''}</span>
+      </button>`).join('');
+      $('ctn-list').querySelectorAll('[data-id]').forEach(b => b.onclick = () => openDetail(+b.dataset.id));
+    } catch (e) { $('ctn-list').innerHTML = `<div class="box red">${esc(e.message)}</div>`; }
+  }
+
+  // ── Détail d'un conteneur ──
+  async function openDetail(id) {
+    let c;
+    try { c = await api('GET', `/api/followup/containers/${id}`); } catch (e) { return toast(e.message, true); }
+    S.detail = c;
+    $('d-title').textContent = c.container_number;
+    $('d-sub').textContent = [c.client_name, c.client_town || c.destination].filter(Boolean).join(' · ');
+    const open = !['restitue', 'annule'].includes(c.status);
+    const legLink = c.links.find(l => l.leg === (c.return_driver_id && c.unloaded_ts ? 'retour' : 'aller')) || c.links[0];
+    const legPhone = legLink && legLink.leg === 'retour' ? c.return_driver_phone : c.driver_phone;
+    $('d-main').innerHTML = `
+      <div class="card"><dl class="kv">
+        <dt>Statut</dt><dd>${esc(c.status_label)}</dd>
+        <dt>Client</dt><dd>${esc(c.client_name || '—')}${c.client_town ? ' — ' + esc(c.client_town) : ''}</dd>
+        <dt>Marchandise</dt><dd>${esc(c.goods || '—')}</dd>
+        <dt>BL</dt><dd>${esc(c.bl_number || '—')}</dd>
+        <dt>Camion · chauffeur</dt><dd>${esc([c.truck_code, c.driver_name].filter(Boolean).join(' · ') || '—')}</dd>
+        ${c.return_driver_name ? `<dt>Retour du vide</dt><dd>${esc(c.return_driver_name)}</dd>` : ''}
+        <dt>Sortie du port</dt><dd>${esc(c.exit_at)}</dd>
+        <dt>Zone</dt><dd>${esc(c.zone ? c.zone.name : '—')}</dd>
+        <dt>Franchise</dt><dd>jusqu'au ${esc((c.deadline || '').split('-').reverse().join('/'))}${c.detention_days ? ` · <span style="color:var(--red)">${c.detention_days} j de détention</span>` : ''}</dd>
+      </dl></div>
+      <h2 class="sec">Étapes</h2>
+      <div class="card"><ul class="tl">${c.timeline.map(t => `<li class="${t.at ? 'done' : ''}">${esc(t.label)}<b>${esc(t.at || '')}</b></li>`).join('')}</ul>
+        ${open ? `<div class="mini" style="margin-top:8px">Attendu : déchargé ${esc(c.dues.dechargement)} · vide rendu ${esc(c.dues.restitution)}</div>` : ''}</div>
+      <h2 class="sec">Documents</h2>
+      <div class="docs">${Object.entries(c.docs).map(([k, d]) => `<button class="doc ${d.url ? 'has' : ''}" data-doc="${k}" ${d.url ? `data-url="${esc(d.url)}"` : ''}>${d.url && !/\.pdf$/i.test(d.url) ? `<img src="${esc(d.url)}" alt="">` : ''}<span>${d.url ? '✓ ' : '+ '}${esc(d.label.replace('Interchange (EIR) — ', 'EIR ').replace(' signé', ''))}</span></button>`).join('')}</div>
+      ${c.delays.length ? `<h2 class="sec">Retards</h2>${c.delays.map(x => `<div class="card"><b>${esc(x.stage_label)}</b> · ${esc(x.driver_name || '')}<div class="mini">Attendu le ${esc(x.due)}</div>${x.reason_label ? `<div class="box green">Motif : ${esc(x.reason_label)}${x.note ? ' — ' + esc(x.note) : ''}</div>` : '<div class="box red">Motif à saisir (onglet Retards)</div>'}</div>`).join('')}` : ''}
+      ${open ? `<h2 class="sec">Actions</h2><div class="card" style="display:grid;gap:8px">
+        ${legLink ? `<button class="btn b-wa" id="a-link">📲 Renvoyer le lien à ${esc((legLink.driver || 'chauffeur').split(' ').pop())}</button>` : ''}
+        <button class="btn b-group" id="a-grp">👥 Partager l'état au groupe</button>
+        <div class="row2"><select class="in" id="a-step">${['en_livraison', 'chez_client', 'decharge', 'vide_retour', 'restitue'].filter(k => !c.timeline.find(t => t.step === k).at).map(k => `<option value="${k}">${esc(S.meta.steps[k])}</option>`).join('')}</select>
+        <button class="btn b-ghost" id="a-stepgo">Confirmer pour le chauffeur</button></div>
+        <div class="mini">Si le chauffeur vous appelle ou envoie un vocal : confirmez l'étape ici (« saisi par le bureau »). Pour « Vide rendu », ajoutez d'abord les 3 photos ci-dessus.</div>
+        <button class="btn b-ghost" id="a-newlink">Créer un nouveau lien (l'ancien ne marchera plus)</button>
+      </div>` : ''}
+      <h2 class="sec">Historique</h2>
+      <div class="card">${c.events.map(e => `<div style="padding:7px 0;border-bottom:1px solid var(--line);font-size:14px">${esc(e.detail || e.event)}<div class="mini" style="margin:2px 0 0">${esc((e.created_at || '').slice(0, 16).replace('T', ' '))} · ${esc(e.username || '')}</div></div>`).join('')}</div>`;
+    $('d-main').querySelectorAll('[data-doc]').forEach(b => b.onclick = () => {
+      if (b.dataset.url) { window.open(b.dataset.url, '_blank'); return; }
+      if (!open) return;
+      S.docType = b.dataset.doc; $('file').click();
+    });
+    if ($('a-link')) $('a-link').onclick = () => openWa(legPhone, c.driver_text.replace('{{LIEN}}', fullLink(legLink.path)));
+    if ($('a-grp')) $('a-grp').onclick = () => openWa('', c.group_text);
+    if ($('a-stepgo')) $('a-stepgo').onclick = async () => {
+      const st = $('a-step').value;
+      if (!confirm(`Confirmer « ${S.meta.steps[st]} » à la place du chauffeur ?`)) return;
+      try { await api('POST', `/api/followup/containers/${c.id}/step`, { step: st }); toast('Étape enregistrée'); openDetail(c.id); refresh(); } catch (e) { toast(e.message, true); }
+    };
+    if ($('a-newlink')) $('a-newlink').onclick = async () => {
+      try { const r = await api('POST', `/api/followup/containers/${c.id}/new-link`, { leg: legLink ? legLink.leg : 'aller' }); openWa(legPhone, c.driver_text.replace('{{LIEN}}', fullLink(r.link_path))); openDetail(c.id); } catch (e) { toast(e.message, true); }
+    };
+    $('v-detail').classList.add('open'); $('v-detail').setAttribute('aria-hidden', 'false'); $('v-detail').scrollTop = 0;
+  }
+  $('d-back').onclick = () => { $('v-detail').classList.remove('open'); $('v-detail').setAttribute('aria-hidden', 'true'); S.detail = null; if (S.tab === 'ctn') renderCtn(); };
+  $('file').onchange = async e => {
+    const f = e.target.files && e.target.files[0]; e.target.value = '';
+    if (!f || !S.detail || !S.docType) return;
+    const fd = new FormData(); fd.append('type', S.docType); fd.append('file', f);
+    try { await api('POST', `/api/followup/containers/${S.detail.id}/doc`, null, fd); toast('Photo ajoutée'); openDetail(S.detail.id); } catch (err) { toast(err.message, true); }
+  };
+
+  // ═════════════ RETARDS ═════════════
+  async function renderDelays() {
+    $('main').innerHTML = '<div class="empty">Chargement…</div>';
+    let r;
+    try { r = await api('GET', '/api/followup/delays'); } catch (e) { $('main').innerHTML = `<div class="box red">${esc(e.message)}</div>`; return; }
+    const pending = r.rows.filter(x => !x.reason_code);
+    const max = Math.max(1, ...r.by_driver.map(x => x[1]));
+    $('main').innerHTML = `
+      <h2 class="sec">Motifs à saisir (${pending.length})</h2>
+      ${pending.length ? pending.map(x => `<div class="card" data-delay="${x.id}"><b>${esc(x.driver_name || '—')}</b> · ${esc(x.stage_label)}<div class="mini">${esc(x.container_number)} · ${esc(x.client_name || '')} · attendu le ${esc(x.due)}</div>
+        <div class="field"><div class="rsn">${Object.entries(S.meta.reasons).map(([k, v]) => `<button type="button" data-v="${k}">${esc(v)}</button>`).join('')}</div></div>
+        <div class="field"><textarea class="in" rows="2" placeholder="Précision (facultatif)"></textarea></div>
+        <button class="btn b-amber" style="width:100%;margin-top:8px" data-save>Enregistrer le motif</button></div>`).join('') : '<div class="card" style="color:var(--muted)">Aucun motif en attente.</div>'}
+      <h2 class="sec">Retards par chauffeur</h2>
+      <div class="card">${r.by_driver.length ? r.by_driver.map(([k, n]) => `<div style="display:grid;grid-template-columns:1fr 3fr auto;gap:10px;align-items:center;padding:6px 0"><span style="font-weight:700">${esc(k)}</span><div class="bar" style="width:${Math.round(n / max * 100)}%"></div><b>${n}</b></div>`).join('') : '<span style="color:var(--muted)">Aucun retard enregistré.</span>'}</div>
+      <h2 class="sec">Par motif</h2>
+      <div class="card">${r.by_reason.length ? r.by_reason.map(([k, n]) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)"><span>${esc(k)}</span><b>${n}</b></div>`).join('') : '<span style="color:var(--muted)">—</span>'}</div>
+      <h2 class="sec">Historique</h2>
+      ${r.rows.filter(x => x.reason_code).slice(0, 40).map(x => `<div class="card" style="font-size:14px"><b>${esc(x.driver_name || '—')}</b> · ${esc(x.stage_label)} · ${esc(x.container_number)}<div class="mini">${esc(x.client_name || '')} · attendu le ${esc(x.due)}</div><div class="box green">${esc(x.reason_label)}${x.note ? ' — ' + esc(x.note) : ''}</div></div>`).join('')}`;
+    $('main').querySelectorAll('[data-delay]').forEach(card => {
+      card.querySelectorAll('.rsn button').forEach(b => b.onclick = () => card.querySelectorAll('.rsn button').forEach(x => x.classList.toggle('on', x === b)));
+      card.querySelector('[data-save]').onclick = async () => {
+        const on = card.querySelector('.rsn button.on');
+        if (!on) return toast('Choisissez un motif.', true);
+        try { await api('POST', `/api/followup/delays/${card.dataset.delay}`, { reason_code: on.dataset.v, note: card.querySelector('textarea').value }); toast('Motif enregistré'); refresh(); renderDelays(); } catch (e) { toast(e.message, true); }
+      };
+    });
+  }
+
+  // ═════════════ RÉGLAGES ═════════════
+  function renderSettings() {
+    const m = S.meta, st = m.settings;
+    const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    $('main').innerHTML = `
+      ${installed ? '' : `<div class="card"><b>Installer l'application</b><div class="mini" style="font-size:14px">Android (Chrome) : menu ⋮ → <b>Installer l'application</b> ou <b>Ajouter à l'écran d'accueil</b>. iPhone (Safari) : bouton Partager → <b>Sur l'écran d'accueil</b>. Ouvrez-la ensuite depuis l'icône pour recevoir les notifications.</div></div>`}
+      <h2 class="sec">Délais par destination (heures)</h2>
+      <div class="card"><div class="mini" style="margin:0 0 8px">« Déchargé » : heures après la sortie du port. « Rendu » : heures après le déchargement. La zone est reconnue par la ville du client (ou la destination).</div>
+        <table class="z"><tbody>${m.zones.map(z => `<tr data-z="${z.id}"><td><input class="in" data-k="name" value="${esc(z.name)}"><textarea class="in" data-k="keywords" rows="2" style="margin-top:5px;font-size:12.5px" ${z.is_default ? 'disabled placeholder="Toutes les autres destinations"' : ''}>${esc(z.keywords || '')}</textarea></td>
+          <td class="h"><label class="mini" style="margin:0">Déchargé</label><input class="in" data-k="unload_hours" inputmode="numeric" value="${z.unload_hours}"></td>
+          <td class="h"><label class="mini" style="margin:0">Rendu</label><input class="in" data-k="return_hours" inputmode="numeric" value="${z.return_hours}"></td></tr>`).join('')}</tbody></table></div>
+      <h2 class="sec">Règles</h2>
+      <div class="card">
+        <div class="row2"><div class="field" style="margin:0"><label>« En route » attendu sous (h)</label><input class="in" id="s-er" inputmode="decimal" value="${st.en_route_hours}"></div>
+        <div class="field" style="margin:0"><label>Tolérance avant retard (h)</label><input class="in" id="s-gr" inputmode="decimal" value="${st.grace_hours}"></div></div>
+        <label style="display:flex;gap:10px;align-items:center;margin-top:12px;font-weight:700"><input type="checkbox" id="s-ed" ${st.notify_editors ? 'checked' : ''} style="width:20px;height:20px"> Prévenir aussi le bureau (éditeurs)</label>
+        <div class="mini">La nuit (22 h – 6 h), les notifications attendent : un seul résumé arrive à 6 h.</div>
+      </div>
+      <button class="btn b-amber" style="width:100%" id="s-save">Enregistrer les réglages</button>
+      <button class="btn b-ghost" style="width:100%;margin-top:10px" id="s-out">Se déconnecter</button>`;
+    $('s-save').onclick = async () => {
+      const zones = [...$('main').querySelectorAll('[data-z]')].map(tr => ({ id: +tr.dataset.z, name: tr.querySelector('[data-k=name]').value, keywords: tr.querySelector('[data-k=keywords]').value, unload_hours: tr.querySelector('[data-k=unload_hours]').value, return_hours: tr.querySelector('[data-k=return_hours]').value }));
+      try { const r = await api('PUT', '/api/followup/zones', { zones, settings: { en_route_hours: $('s-er').value, grace_hours: $('s-gr').value, notify_editors: $('s-ed').checked } }); S.meta.zones = r.zones; S.meta.settings = r.settings; toast('Réglages enregistrés'); } catch (e) { toast(e.message, true); }
+    };
+    $('s-out').onclick = async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.reload(); };
+  }
+
+  // ═════════════ NOTIFICATIONS ═════════════
+  const b64ToU8 = b64 => { const pad = '='.repeat((4 - b64.length % 4) % 4); const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...raw].map(c => c.charCodeAt(0))); };
+  let swReg = null;
+  async function reg() { if (!('serviceWorker' in navigator)) return null; swReg = swReg || await navigator.serviceWorker.register('/port-sw.js'); await navigator.serviceWorker.ready; return swReg; }
+  async function paintNotif() {
+    const b = $('notif');
+    if (!('Notification' in window) || !('PushManager' in window)) { b.textContent = '🔕 Non pris en charge'; b.disabled = true; return; }
+    let on = false;
+    try { const r = await reg(); on = Notification.permission === 'granted' && !!(r && await r.pushManager.getSubscription()); } catch (_) {}
+    b.textContent = on ? '🔔 Activées' : '🔔 Activer'; b.classList.toggle('off', !on); b.dataset.on = on ? '1' : '';
+  }
+  $('notif').onclick = async () => {
+    if ($('notif').dataset.on) { try { const r = await reg(); await api('POST', '/api/push/test').catch(() => {}); toast('Notification de test envoyée'); } catch (_) {} return; }
+    const p = await Notification.requestPermission();
+    if (p !== 'granted') return toast('Notifications refusées : autorisez-les dans les réglages du téléphone pour ce site.', true);
+    try {
+      const { publicKey } = await api('GET', '/api/push/vapid');
+      const r = await reg();
+      const sub = (await r.pushManager.getSubscription()) || await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(publicKey) });
+      await api('POST', '/api/push/subscribe', { subscription: sub.toJSON() });
+      toast('Notifications activées sur ce téléphone'); paintNotif();
+    } catch (e) { toast('Activation impossible : ' + e.message, true); }
+  };
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => {
+    const d = ev.data || {};
+    if (d.type === 'push') refresh();
+    if (d.type === 'open' && d.url) { const u = new URL(d.url); if (u.searchParams.get('item')) { S.highlight = +u.searchParams.get('item'); switchTab('todo'); refresh(); } }
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('v-app').classList.contains('hidden')) refresh(); });
+  setInterval(() => { if (!document.hidden && !$('v-app').classList.contains('hidden')) refresh(); }, 60000);
+  start();
+})();
+</script>
+</body>
+</html>

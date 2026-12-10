@@ -212,9 +212,15 @@ portRouter.get('/refs', (req, res) => {
         UNION ALL
         SELECT destination, MAX(created_at) FROM port_exit_rows WHERE destination IS NOT NULL AND destination <> '' GROUP BY destination
       ) GROUP BY UPPER(name) ORDER BY MAX(d) DESC LIMIT 150`).all().map(r => r.name);
+    // v4.35 : marchandises et villes récentes (proposées en un geste)
+    const goods = db.prepare(`SELECT goods AS name FROM port_exit_rows WHERE goods IS NOT NULL AND goods <> '' GROUP BY UPPER(goods) ORDER BY MAX(id) DESC LIMIT 40`).all().map(r => r.name);
+    const recentTowns = db.prepare(`SELECT client_town AS name FROM port_exit_rows WHERE client_town IS NOT NULL AND client_town <> '' GROUP BY UPPER(client_town) ORDER BY MAX(id) DESC LIMIT 40`).all().map(r => r.name);
+    const towns = [...new Set([...recentTowns, 'Douala', 'Edéa', 'Kribi', 'Yaoundé', 'Limbé', 'Buéa', 'Bafoussam', 'Nkongsamba'])];
+    // ville habituelle de chaque client (dernière saisie)
+    const clientTowns = Object.fromEntries(db.prepare(`SELECT UPPER(client_name) AS c, client_town AS t FROM port_exit_rows WHERE client_town IS NOT NULL AND client_town <> '' AND client_name IS NOT NULL ORDER BY id`).all().map(r => [r.c, r.t]));
     const ports = db.prepare(`SELECT DISTINCT port FROM port_sheets WHERE port IS NOT NULL AND port <> '' ORDER BY id DESC LIMIT 10`).all().map(r => r.port);
     const lines = shippingLines().filter(l => l.is_active).map(l => ({ id: l.id, name: l.name, prefixes: l.prefixes, bl_prefixes: l.bl_prefixes, free_days_20: l.free_days_20, free_days_40: l.free_days_40, depots: l.depots }));
-    res.json({ trucks, drivers, subcontractors, clients, destinations, ports, lines, detention: detSettings(), today: todayISO(), user: req.user });
+    res.json({ trucks, drivers, subcontractors, clients, destinations, ports, lines, goods, towns, client_towns: clientTowns, detention: detSettings(), today: todayISO(), user: req.user });
   } catch (err) {
     console.error('Erreur port refs:', err);
     res.status(500).json({ error: 'Erreur lors du chargement des listes.' });
@@ -400,6 +406,8 @@ function rowPayload(b, existing = {}) {
     frais_route: b.frais_route !== undefined ? toInt(b.frais_route) : (existing.frais_route || 0),
     avance: b.avance !== undefined ? toInt(b.avance) : (existing.avance || 0),
     observations: pick('observations'),
+    goods: pick('goods'),
+    client_town: pick('client_town'),
     shipping_line_id: b.shipping_line_id !== undefined ? (parseInt(b.shipping_line_id, 10) || null) : (existing.shipping_line_id ?? null)
   };
 }
@@ -419,11 +427,11 @@ portRouter.post('/sheets/:id/rows', requireRole(...WRITERS), (req, res) => {
     }
     const ins = db.prepare(`
       INSERT INTO port_exit_rows (sheet_id, exit_time, truck_code, is_external, subcontractor_id, external_company, driver_id, driver_name, usual_driver_name,
-        bl_number, container_number, container_size, client_name, destination, carburant, avance, observations, created_by, client_uid, frais_route, shipping_line_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        bl_number, container_number, container_size, client_name, destination, carburant, avance, observations, created_by, client_uid, frais_route, shipping_line_id, goods, client_town)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       sheet.id, v.exit_time, v.truck_code, v.is_external, v.subcontractor_id, v.external_company, v.driver_id, v.driver_name, v.usual_driver_name,
       v.bl_number, v.container_number, v.container_size, v.client_name, v.destination, v.carburant, v.avance,
-      v.observations, req.user.username, uid, v.frais_route, v.shipping_line_id);
+      v.observations, req.user.username, uid, v.frais_route, v.shipping_line_id, v.goods, v.client_town);
     // v4.33 : la sortie est enregistrée → le compteur de détention démarre maintenant
     syncFromRow(ins.lastInsertRowid, req.user.username);
     refreshSheetStatus(sheet.id, req.user.username);
@@ -453,9 +461,9 @@ portRouter.put('/rows/:id', requireRole(...WRITERS), (req, res) => {
     const v = rowPayload(req.body || {}, row);
     db.prepare(`
       UPDATE port_exit_rows SET exit_time=?, truck_code=?, is_external=?, subcontractor_id=?, external_company=?, driver_id=?, driver_name=?, usual_driver_name=?,
-        bl_number=?, container_number=?, container_size=?, client_name=?, destination=?, carburant=?, avance=?, observations=?, frais_route=?, shipping_line_id=? WHERE id=?`).run(
+        bl_number=?, container_number=?, container_size=?, client_name=?, destination=?, carburant=?, avance=?, observations=?, frais_route=?, shipping_line_id=?, goods=?, client_town=? WHERE id=?`).run(
       v.exit_time, v.truck_code, v.is_external, v.subcontractor_id, v.external_company, v.driver_id, v.driver_name, v.usual_driver_name,
-      v.bl_number, v.container_number, v.container_size, v.client_name, v.destination, v.carburant, v.avance, v.observations, v.frais_route, v.shipping_line_id, row.id);
+      v.bl_number, v.container_number, v.container_size, v.client_name, v.destination, v.carburant, v.avance, v.observations, v.frais_route, v.shipping_line_id, v.goods, v.client_town, row.id);
     if (row.status === 'a_corriger' && req.user.role === 'agent_port') {
       db.prepare(`UPDATE port_exit_rows SET status = 'en_attente', reject_reason = NULL WHERE id = ?`).run(row.id);
       notifyRoles(['superadmin', 'editor'], {

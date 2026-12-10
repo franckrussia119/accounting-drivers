@@ -445,6 +445,80 @@ export function initDatabase() {
   // v4.34 : reconnaissance de la compagnie par le début du BL (ex : MEDU… = MSC)
   migrateAddColumnIfMissing('shipping_lines', 'bl_prefixes', 'TEXT');
   seedShippingLines();
+
+  // ── v4.35 : suivi des chauffeurs par lien (aller + retour du vide) ───────────
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS delivery_zones (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      keywords TEXT,                 -- mots reconnus dans la ville du client / la destination
+      unload_hours INTEGER NOT NULL, -- sortie du port → conteneur déchargé chez le client
+      return_hours INTEGER NOT NULL, -- déchargé → vide restitué
+      sort INTEGER DEFAULT 0,
+      is_default INTEGER DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS container_links (
+      token TEXT PRIMARY KEY,
+      container_id INTEGER NOT NULL,
+      leg TEXT NOT NULL,             -- aller | retour
+      driver_id INTEGER,
+      driver_name TEXT,
+      phone TEXT,
+      created_by TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      revoked_at TEXT,
+      last_seen_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_links_ctn ON container_links(container_id);
+    CREATE TABLE IF NOT EXISTS container_docs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      container_id INTEGER NOT NULL,
+      doc_type TEXT NOT NULL,        -- eir_plein | eir_vide | bon_livraison
+      file TEXT NOT NULL,
+      uploaded_by TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_docs_ctn ON container_docs(container_id);
+    CREATE TABLE IF NOT EXISTS followup_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      container_id INTEGER NOT NULL,
+      kind TEXT NOT NULL,            -- depart | cp_dechargement | cp_retour | event | retard
+      ref TEXT,                      -- clé d'unicité (ex: étape)
+      title TEXT,
+      detail TEXT,
+      driver_msg INTEGER DEFAULT 0,  -- 1 = un message au chauffeur est attendu
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      pushed_at TEXT,
+      sent_driver_at TEXT,
+      sent_group_at TEXT,
+      done_at TEXT,
+      done_by TEXT,
+      UNIQUE(container_id, kind, ref)
+    );
+    CREATE INDEX IF NOT EXISTS idx_fu_open ON followup_items(done_at, created_at);
+    CREATE TABLE IF NOT EXISTS container_delays (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      container_id INTEGER NOT NULL,
+      stage TEXT NOT NULL,           -- en_route | dechargement | restitution
+      driver_id INTEGER,
+      driver_name TEXT,
+      due_ts TEXT,
+      detected_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      done_ts TEXT,
+      reason_code TEXT,
+      note TEXT,
+      recorded_by TEXT,
+      recorded_at TEXT,
+      UNIQUE(container_id, stage)
+    );
+  `);
+  migrateAddColumnIfMissing('port_exit_rows', 'goods', 'TEXT');
+  migrateAddColumnIfMissing('port_exit_rows', 'client_town', 'TEXT');
+  for (const [c, t] of [['goods', 'TEXT'], ['client_town', 'TEXT'], ['zone_id', 'INTEGER'], ['followup', 'INTEGER DEFAULT 0'],
+    ['exit_ts', 'TEXT'], ['departed_at', 'TEXT'], ['departed_ts', 'TEXT'], ['delivered_ts', 'TEXT'], ['unloaded_ts', 'TEXT'], ['empty_ts', 'TEXT'], ['returned_ts', 'TEXT'],
+    ['return_driver_id', 'INTEGER'], ['return_driver_name', 'TEXT'], ['return_truck_code', 'TEXT'], ['return_advance_id', 'INTEGER'], ['return_assigned_at', 'TEXT'],
+    ['last_step_ts', 'TEXT'], ['last_step_by', 'TEXT'], ['last_step_prev', 'TEXT']]) migrateAddColumnIfMissing('containers', c, t);
+  seedZones();
   if (!getSetting('det_bl_seed')) { // une seule fois : MEDU… = BL MSC
     try { db.prepare(`UPDATE shipping_lines SET bl_prefixes = 'MEDU' WHERE name = 'MSC' AND bl_prefixes IS NULL`).run(); db.prepare(`INSERT OR REPLACE INTO app_settings (key, value, updated_by) VALUES ('det_bl_seed', '1', 'system')`).run(); } catch (_) {}
   }
@@ -543,6 +617,30 @@ function seedShippingLines() {
   ];
   const st = db.prepare('INSERT INTO shipping_lines (name, prefixes) VALUES (?, ?)');
   for (const [n, p] of lines) st.run(n, p || null);
+}
+
+/**
+ * v4.35 — Zones de livraison et délais par défaut (heures).
+ * unload = sortie du port → déchargé chez le client ; ret = déchargé → vide restitué.
+ * Délais pour un camion porte-conteneur (route, contrôles, attente client), modifiables.
+ */
+function seedZones() {
+  if (db.prepare('SELECT COUNT(*) AS c FROM delivery_zones').get().c) return;
+  const z = [
+    ['Douala (ville)', 'douala,akwa,bonaberi,bonabéri,bassa,ndokoti,km5,km 5,mboppi,ndogsimbi,logbaba,japoma,yassa,bonamoussadi,makepe,deido,bepanda,ndogpassi,bonapriso,koumassi,magzi,bwang,pk,village,nyalla,boko,kotto,cite des palmiers,ndogbong', 8, 12],
+    ['Littoral proche (Tiko, Limbé, Buéa, Mbanga)', 'tiko,limbe,limbé,buea,buéa,mutengene,idenau,mbanga,souza,dibombari,penja,njombe', 12, 15],
+    ['Edéa', 'edea,edéa,dizangue,dizangué,pouma,sakbayeme', 12, 15],
+    ['Nkongsamba / Loum / Melong', 'nkongsamba,loum,melong,manjo,kekem', 16, 18],
+    ['Kribi', 'kribi,lolabe,lolabé,grand batanga,bipindi', 18, 20],
+    ['Yaoundé et environs', 'yaounde,yaoundé,mbalmayo,obala,soa,nkolbisson,mfou,nsimalen,olembe', 20, 20],
+    ['Ouest (Bafoussam, Dschang…)', 'bafoussam,dschang,bafang,mbouda,foumban,bangangte,bangangté,baham,bandjoun', 24, 24],
+    ['Nord-Ouest / Sud-Ouest loin (Bamenda, Kumba…)', 'bamenda,kumbo,kumba,mamfe,wum,ndop', 30, 30],
+    ['Sud / Est (Ebolowa, Bertoua…)', 'ebolowa,sangmelima,sangmélima,bertoua,abong-mbang,batouri,ambam', 30, 30],
+    ['Grand Nord et corridors (Ngaoundéré, Garoua, Tchad, RCA)', 'ngaoundere,ngaoundéré,garoua,maroua,kousseri,ndjamena,n\'djamena,tchad,bangui,centrafrique,rca', 96, 96],
+    ['Autre destination', '', 15, 18, 1]
+  ];
+  const st = db.prepare('INSERT INTO delivery_zones (name, keywords, unload_hours, return_hours, sort, is_default) VALUES (?, ?, ?, ?, ?, ?)');
+  z.forEach((r, i) => st.run(r[0], r[1], r[2], r[3], i, r[4] || 0));
 }
 
 /**

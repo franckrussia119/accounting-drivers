@@ -493,6 +493,8 @@
       <div class="group">
         <h3>Livraison</h3>
         <div class="field"><label for="f-client">Client / destinataire</label><input id="f-client" class="in" autocapitalize="words"><div class="quick" id="q-client"></div></div>
+        <div class="field"><label for="f-town">Ville du client</label><input id="f-town" class="in" placeholder="Ex : Edéa, Kribi, Yaoundé" autocapitalize="words"><div class="quick" id="q-town"></div></div>
+        <div class="field"><label for="f-goods">Marchandise</label><input id="f-goods" class="in" placeholder="Ex : riz en sacs, ciment, bois" autocapitalize="sentences"><div class="quick" id="q-goods"></div></div>
         <div class="field"><label for="f-dest">Destination</label><input id="f-dest" class="in" placeholder="Ex : Douala - Yaoundé" autocapitalize="words"><div class="quick" id="q-dest"></div></div>
       </div>
 
@@ -524,7 +526,7 @@
 <script>
 (() => {
   'use strict';
-  const VERSION = '4.34';
+  const VERSION = '4.35';
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // Montant court pour les compteurs : 55 000 → « 55 k », 1 250 000 → « 1,25 M »
@@ -1296,16 +1298,22 @@
       $('f-bl').value = row.bl_number || '';
       $('f-client').value = row.client_name || '';
       $('f-dest').value = row.destination || '';
+      $('f-town').value = row.client_town || '';
+      $('f-goods').value = row.goods || '';
       $('f-route').value = row.frais_route ? fcfa(row.frais_route) : '';
       $('f-adv').value = row.avance ? fcfa(row.avance) : '';
       $('f-obs').value = row.observations || '';
     }
+    if (!row) { $('f-town').value = ''; $('f-goods').value = ''; }
     S.line = row ? (row.shipping_line_id || null) : null;
     S.lineManual = !!(row && row.shipping_line_id);
     if (!S.line) autoLine(); else renderLines();
     renderTiles(); renderPerson();
     const r = recent();
-    quickChips('q-client', [...r.client, ...S.refs.clients.filter(c => !r.client.includes(c))], v => { $('f-client').value = v; });
+    const townOf = v => (S.refs.client_towns || {})[String(v || '').toUpperCase()];
+    quickChips('q-client', [...r.client, ...S.refs.clients.filter(c => !r.client.includes(c))], v => { $('f-client').value = v; if (!$('f-town').value && townOf(v)) $('f-town').value = townOf(v); });
+    quickChips('q-town', S.refs.towns || [], v => { $('f-town').value = v; });
+    quickChips('q-goods', S.refs.goods || [], v => { $('f-goods').value = v; });
     quickChips('q-dest', [...r.dest, ...S.refs.destinations.filter(c => !r.dest.includes(c))], v => { $('f-dest').value = v; });
     quickChips('q-route', r.route, v => { $('f-route').value = fcfa(v); }, true);
     quickChips('q-adv', r.adv, v => { $('f-adv').value = fcfa(v); }, true);
@@ -1319,6 +1327,7 @@
       exit_time: $('f-time').value, is_external: ext,
       container_number: $('f-ctn').value.trim(), container_size: S.size, bl_number: $('f-bl').value.trim(),
       client_name: $('f-client').value.trim(), destination: $('f-dest').value.trim(),
+      client_town: $('f-town').value.trim(), goods: $('f-goods').value.trim(),
       frais_route: digits($('f-route').value), avance: digits($('f-adv').value), observations: $('f-obs').value.trim(),
       shipping_line_id: S.line || null
     };
@@ -1428,6 +1437,7 @@
   }
 
   $('f-bl').addEventListener('input', () => { if (!S.lineManual) autoLine(); });
+  $('f-client').addEventListener('change', () => { const t = (S.refs.client_towns || {})[$('f-client').value.trim().toUpperCase()]; if (t && !$('f-town').value) $('f-town').value = t; });
 
   // ═══════════════════════════════════════════════════════════════════
   // v4.33 — ONGLET CONTENEURS (compteurs, étapes, restitution EIR)

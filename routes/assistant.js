@@ -33,7 +33,7 @@ const remember = e => { lastError = { at: new Date().toISOString(), code: e.code
 const ALLOWED_TABLES = [
   'trucks', 'drivers', 'trips', 'fuel_expenses', 'maintenance_records', 'other_expenses',
   'driver_advances', 'subcontractors', 'subcontractor_trips', 'truck_assignments',
-  'port_sheets', 'port_exit_rows', 'fleet_documents', 'containers', 'shipping_lines', 'container_events'
+  'port_sheets', 'port_exit_rows', 'fleet_documents', 'containers', 'shipping_lines', 'container_events', 'container_delays', 'delivery_zones'
 ];
 const FORBIDDEN = /\b(insert|update|delete|drop|alter|create|attach|detach|pragma|vacuum|reindex|analyze|begin|commit|rollback|savepoint|release|load_extension)\b/i;
 
@@ -63,6 +63,9 @@ containers(id, port_row_id, container_number, container_size, bl_number, shippin
   -> dernier jour gratuit = date(exit_date, '+' || (free_days-1) || ' day') ; en cours = status NOT IN ('restitue','annule')
   -> jours de détention = max(0, julianday(COALESCE(returned_at, date('now'))) - julianday(MAX(dernier jour gratuit, veille de la mise en service)))  [mise en service : voir contexte]
 container_events(id, container_id, event, event_date, detail)  -- historique du conteneur
+  containers a aussi : goods = marchandise, client_town = ville du client, departed_ts/delivered_ts/unloaded_ts/empty_ts/returned_ts = heures exactes des étapes (UTC), return_driver_id/return_driver_name = chauffeur qui ramène le vide
+container_delays(id, container_id, stage 'en_route'|'dechargement'|'restitution', driver_id, driver_name, due_ts, reason_code 'client_pas_pret'|'attente_dechargement'|'panne'|'route'|'attente_depot'|'documents'|'carburant_frais'|'chauffeur'|'bureau'|'autre', note)  -- retards des chauffeurs et leurs motifs
+delivery_zones(id, name, unload_hours, return_hours)  -- délais attendus par destination
 `;
 
 function dateContext() {
