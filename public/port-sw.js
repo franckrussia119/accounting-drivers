@@ -1,7 +1,7 @@
 /* YM-TRANSIT — service worker (appli agent au port + notifications du bureau).
    - Garde l'appli /port disponible sans réseau (les données passent toujours par le réseau)
    - Reçoit les notifications push et ouvre le bon écran au toucher */
-const CACHE = 'ymt-port-v4.33';
+const CACHE = 'ymt-port-v4.34';
 const SHELL = ['/port', '/port-print.js', '/port-manifest.webmanifest', '/icons/port-192.png', '/icons/port-512.png', '/icons/badge-72.png'];
 
 self.addEventListener('install', e => {

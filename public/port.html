@@ -524,7 +524,7 @@
 <script>
 (() => {
   'use strict';
-  const VERSION = '4.33';
+  const VERSION = '4.34';
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // Montant court pour les compteurs : 55 000 → « 55 k », 1 250 000 → « 1,25 M »
@@ -1394,13 +1394,16 @@
   // v4.33 — COMPAGNIE MARITIME & FRANCHISE dans le formulaire
   // ═══════════════════════════════════════════════════════════════════
   const lines = () => (S.refs && S.refs.lines) || [];
-  function detectLineClient(num) {
-    const p = String(num || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
-    if (p.length < 4) return null;
-    return lines().find(l => String(l.prefixes || '').split(',').map(x => x.trim()).includes(p)) || null;
+  function detectLineClient(num, blNum) {
+    const N = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const p = N(num).slice(0, 4);
+    if (p.length === 4) { const l = lines().find(l => String(l.prefixes || '').split(',').map(N).includes(p)); if (l) return l; }
+    const bl = N(blNum);
+    if (bl.length >= 3) { let best = null, len = 0; lines().forEach(l => String(l.bl_prefixes || '').split(',').map(N).filter(Boolean).forEach(pre => { if (bl.startsWith(pre) && pre.length > len) { best = l; len = pre.length; } })); return best; }
+    return null;
   }
   function autoLine() {
-    if (!S.lineManual) { const l = detectLineClient($('f-ctn').value); S.line = l ? l.id : null; }
+    if (!S.lineManual) { const l = detectLineClient($('f-ctn').value, $('f-bl').value); S.line = l ? l.id : null; }
     renderLines();
   }
   function renderLines() {
@@ -1423,6 +1426,8 @@
     const last = addDaysISO(day, f.days - 1);
     box.innerHTML = `<div class="free-note">${I.clock}<span>Dès l'enregistrement, le compteur démarre : <b>${f.days} jours de franchise</b>${f.src ? ' (' + esc(f.src) + ')' : ' (valeur par défaut)'}, vide à rendre au plus tard le <b>${esc(dShort(last))}</b></span></div>`;
   }
+
+  $('f-bl').addEventListener('input', () => { if (!S.lineManual) autoLine(); });
 
   // ═══════════════════════════════════════════════════════════════════
   // v4.33 — ONGLET CONTENEURS (compteurs, étapes, restitution EIR)
@@ -1528,6 +1533,7 @@
         <div><span>Sortie du port</span><b>${esc(dFr(c.exit_date))}${c.exit_time ? ' · ' + esc(c.exit_time) : ''}</b></div>
         <div><span>Franchise</span><b>${c.free_days} jours</b></div>
         <div><span>Dernier jour gratuit</span><b>${esc(dFr(c.deadline))}</b></div>
+        ${c.counted_from ? `<div><span>Détention comptée depuis</span><b>${esc(dFr(c.counted_from))}</b></div>` : ''}
         <div><span>Camion</span><b>${esc([c.truck_code, c.driver_name].filter(Boolean).join(' · ') || '—')}</b></div>
         <div><span>Client</span><b>${esc(c.client_name || '—')}</b></div>
         ${c.bl_number ? `<div><span>BL</span><b class="mono">${esc(c.bl_number)}</b></div>` : ''}

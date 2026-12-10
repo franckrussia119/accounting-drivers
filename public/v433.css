@@ -94,3 +94,10 @@
 .det-bar { height: 6px; border-radius: 3px; background: var(--danger); opacity: .75; min-width: 2px; }
 .det-lines td input { width: 100%; min-width: 4rem; }
 .det-lines td input.num { text-align: right; }
+
+/* v4.34 — sélection et actions groupées */
+.det-table .det-cb { width: 2rem; cursor: default; }
+.det-table input[type=checkbox] { width: 1rem; height: 1rem; accent-color: var(--primary); cursor: pointer; }
+.det-table tr.det-picked td { background: var(--primary-light, var(--bg-subtle)); }
+.det-bulk { position: sticky; bottom: 1rem; z-index: 30; margin: .8rem auto 0; width: fit-content; max-width: calc(100% - 2rem); display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; padding: .6rem .75rem .6rem 1rem; border-radius: 14px; background: var(--bg-surface); border: 1px solid var(--border-elevated); box-shadow: var(--shadow-lg); color: var(--text-main); font-size: .86rem; }
+.det-bulk b { margin-right: .3rem; }

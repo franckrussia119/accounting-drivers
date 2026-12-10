@@ -683,7 +683,7 @@
     document.body.appendChild(panel);
     $('v4-ai-x').onclick = () => toggleAI(false);
     $('v4-ai-clear').onclick = () => { AI.history = []; saveHist(); renderAI(); };
-    $('v4-ai-gear').onclick = () => renderSetup(true);
+    $('v4-ai-gear').onclick = async () => { try { AI.status = await api('GET', '/api/assistant/status'); } catch (_) {} renderSetup(true); };
     const q = $('v4-ai-q');
     q.addEventListener('input', () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 120) + 'px'; $('v4-ai-send').disabled = !q.value.trim() || AI.busy; });
     q.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } });
@@ -729,10 +729,30 @@
     body.innerHTML = `<div class="v4-ai-setup"><b>${s.configured && force ? 'Réglages de l\'assistant' : 'Activer l\'assistant (gratuit)'}</b>
       <ol><li>Ouvrez <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> avec un compte Google.</li><li>Cliquez sur <b>Create API key</b>, puis copiez la clé.</li><li>Collez-la ci-dessous et enregistrez.</li></ol>
       <label for="v4-ai-key">Clé API Gemini${s.key_hint ? ` (actuelle : ${esc(s.key_hint)})` : ''}</label><input type="password" class="form-control" id="v4-ai-key" placeholder="AIza…" autocomplete="off">
-      <label for="v4-ai-model">Modèle</label><input class="form-control" id="v4-ai-model" value="${esc(s.model || 'gemini-3.8-flash')}"><small style="color:var(--text-muted);font-size:.72rem">Si ce modèle est refusé, l'assistant en essaie automatiquement un autre.</small>
-      <div style="display:flex;gap:.5rem;margin-top:.9rem;flex-wrap:wrap"><button class="btn btn-primary btn-sm" id="v4-ai-save">Enregistrer et tester</button>${s.configured ? `<button class="btn btn-secondary btn-sm" id="v4-ai-back">Retour</button>` : ''}</div>
+      <label for="v4-ai-model">Modèle</label><select class="form-control" id="v4-ai-model"><option value="auto">Automatique (recommandé)</option>${s.model && s.model !== 'auto' ? `<option value="${esc(s.model)}" selected>${esc(s.model)}</option>` : ''}</select>
+      <small style="color:var(--text-muted);font-size:.72rem">En automatique, l'application demande à Google les modèles autorisés pour votre clé et passe au suivant si l'un est refusé ou a épuisé son quota.${s.active_model ? ` Modèle utilisé actuellement : <b>${esc(s.active_model)}</b>.` : ''}</small>
+      <div style="display:flex;gap:.5rem;margin-top:.9rem;flex-wrap:wrap"><button class="btn btn-primary btn-sm" id="v4-ai-save">Enregistrer et tester</button>${s.configured ? `<button class="btn btn-secondary btn-sm" id="v4-ai-diag">Diagnostic</button><button class="btn btn-secondary btn-sm" id="v4-ai-back">Retour</button>` : ''}</div>
+      ${s.last_error ? `<div style="margin-top:.7rem;font-size:.78rem;color:var(--danger-text);background:var(--danger-light);padding:.5rem .65rem;border-radius:8px">Dernière erreur (${esc(new Date(s.last_error.at).toLocaleString('fr-FR'))}) : ${esc(s.last_error.message)}</div>` : ''}
       <div id="v4-ai-test" style="margin-top:.7rem;font-size:.8rem;line-height:1.45"></div>
       <p style="color:var(--text-muted);font-size:.74rem;margin:.8rem 0 0">L'offre gratuite de Google suffit pour un usage normal du bureau. La clé reste sur votre serveur ; les questions et les résultats nécessaires à la réponse sont envoyés à Google.</p></div>`;
+    // Liste des modèles réellement disponibles pour la clé
+    if (s.configured) api('GET', '/api/assistant/models').then(r => {
+      const sel = $('v4-ai-model'); if (!sel) return;
+      const cur = r.current || 'auto';
+      sel.innerHTML = `<option value="auto">Automatique (recommandé)</option>` + r.models.map(m => `<option value="${esc(m)}" ${m === cur ? 'selected' : ''}>${esc(m)}</option>`).join('');
+      if (!r.models.includes(cur)) sel.value = 'auto';
+    }).catch(() => {});
+    const runDiag = async () => {
+      const out = $('v4-ai-test');
+      out.innerHTML = '<span style="color:var(--text-muted)">Diagnostic en cours (clé, accès à Google, modèles, réponse)…</span>';
+      try {
+        const d = await api('POST', '/api/assistant/diagnose');
+        out.innerHTML = `<ul style="list-style:none;padding:0;margin:0;display:grid;gap:.45rem">${d.steps.map(st => `<li style="display:grid;grid-template-columns:1.3rem 1fr;gap:.3rem"><span style="font-weight:800;color:${st.ok ? 'var(--success-text)' : 'var(--danger-text)'}">${st.ok ? '✓' : '✗'}</span><span><b>${esc(st.label)}</b><br><span style="color:var(--text-muted)">${esc(st.detail)}</span></span></li>`).join('')}</ul>`;
+        if (d.ok) { AI.status.active_model = d.model; AI.status.last_error = null; toast('L\'assistant fonctionne (modèle ' + d.model + ')'); }
+      } catch (e) { out.innerHTML = `<div style="color:var(--danger-text)">${esc(e.message)}</div>`; }
+    };
+    if ($('v4-ai-diag')) $('v4-ai-diag').onclick = runDiag;
+    AI.runDiag = runDiag;
     $('v4-ai-save').onclick = async () => {
       const key = $('v4-ai-key').value.trim();
       const body2 = { model: $('v4-ai-model').value.trim() };
@@ -742,10 +762,7 @@
         const r = await api('POST', '/api/assistant/settings', body2);
         AI.status = { ...AI.status, ...r };
         out.innerHTML = '<span style="color:var(--text-muted)">Test de la clé auprès de Google…</span>';
-        const t = await api('POST', '/api/assistant/test');
-        AI.status.model = t.model;
-        toast(`Assistant activé (modèle ${t.model})`);
-        renderAI();
+        await runDiag();
       } catch (e) {
         if (out) out.innerHTML = `<div style="color:var(--danger-text);background:var(--danger-light);padding:.55rem .7rem;border-radius:8px">${esc(e.message)}</div>`;
         else toast(e.message, 'danger');
@@ -765,7 +782,7 @@
     }
     body.innerHTML = AI.history.map((m, i) => m.role === 'user'
       ? `<div class="v4-ai-msg user">${esc(m.text)}</div>`
-      : `<div class="v4-ai-msg bot${m.error ? ' err' : ''}"><div class="txt">${esc(m.text)}</div>
+      : `<div class="v4-ai-msg bot${m.error ? ' err' : ''}"><div class="txt">${esc(m.text)}</div>${m.error && AI.status && AI.status.can_configure && i === AI.history.length - 1 ? `<div class="v4-ai-tools"><button data-diag>Lancer le diagnostic</button></div>` : ''}
           ${m.rows && m.rows.length ? `<div class="v4-ai-tools"><button data-tbl="${i}">Voir les données (${m.row_count})</button><button data-xls="${i}">Excel</button>${m.sql ? `<button data-sql="${i}">Détail technique</button>` : ''}</div><div data-tblbox="${i}"></div>` : ''}</div>`).join('');
     if (AI.busy) body.insertAdjacentHTML('beforeend', '<div class="v4-ai-typing" aria-label="L\'assistant réfléchit"><i></i><i></i><i></i></div>');
     body.querySelectorAll('[data-tbl]').forEach(b => b.onclick = () => {
@@ -774,6 +791,7 @@
       const cols = m.columns;
       box.innerHTML = `<div class="v4-ai-data"><table><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${m.rows.map(r => `<tr>${cols.map(c => typeof r[c] === 'number' ? `<td class="n">${num(r[c])}</td>` : `<td>${esc(r[c])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
     });
+    body.querySelectorAll('[data-diag]').forEach(b => b.onclick = async () => { try { AI.status = await api('GET', '/api/assistant/status'); } catch (_) {} renderSetup(true); if (AI.runDiag) AI.runDiag(); });
     body.querySelectorAll('[data-sql]').forEach(b => b.onclick = () => {
       const i = +b.dataset.sql, box = body.querySelector(`[data-tblbox="${i}"]`);
       box.innerHTML = box.innerHTML.includes('v4-ai-sql') ? '' : `<div class="v4-ai-sql">${esc(AI.history[i].sql)}</div>`;

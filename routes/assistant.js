@@ -18,14 +18,16 @@ import { todayISO } from '../lib/assignments.js';
 export const assistantRouter = express.Router();
 
 const BASE_URL = process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta';
-const DEFAULT_MODEL = 'gemini-3.8-flash';
-// Si le modèle choisi est refusé ou retiré par Google, on essaie ceux-ci dans l'ordre
-// (gemini-2.5-* n'est plus ouvert aux nouveaux comptes, gemini-2.0-* est arrêté).
-const FALLBACK_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash'];
+// v4.34 : plus de liste figée. Le serveur demande à Google quels modèles la clé
+// peut utiliser (models.list) et choisit le meilleur automatiquement. Si un modèle
+// est refusé ou a épuisé son quota gratuit, il passe au suivant.
+const DEFAULT_MODEL = 'auto';
+const FALLBACK_MODELS = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite'];
 const MAX_ROWS = 200;
-
 function apiKey() { return getSetting('gemini_api_key', process.env.GEMINI_API_KEY || null); }
-function model() { return getSetting('gemini_model', process.env.GEMINI_MODEL || DEFAULT_MODEL); }
+function model() { return getSetting('gemini_model', process.env.GEMINI_MODEL || DEFAULT_MODEL) || DEFAULT_MODEL; }
+let lastError = null; // dernière erreur (affichée dans le diagnostic)
+const remember = e => { lastError = { at: new Date().toISOString(), code: e.code, message: e.message }; };
 
 // ── Tables visibles par l'assistant (jamais users / audit_log / app_settings) ──
 const ALLOWED_TABLES = [
@@ -59,7 +61,7 @@ fleet_documents(id, entity_type 'truck'|'driver', entity_id, doc_type, doc_name,
 shipping_lines(id, name, free_days_20, free_days_40 = jours de franchise, rate_20, rate_40 = tarif détention FCFA/jour, depots)
 containers(id, port_row_id, container_number, container_size, bl_number, shipping_line_id = shipping_lines.id, client_name, destination, truck_code, driver_id, driver_name, exit_date = sortie du port (jour 1), free_days, status 'en_route'|'chez_client'|'decharge'|'vide_retour'|'restitue'|'annule', delivered_at, unloaded_at, empty_at, returned_at = vide rendu, return_depot, eir_number, invoice_amount = détention facturée, responsibility 'client'|'chauffeur'|'societe'|'compagnie', recharge_status 'a_refacturer'|'refacture'|'paye')
   -> dernier jour gratuit = date(exit_date, '+' || (free_days-1) || ' day') ; en cours = status NOT IN ('restitue','annule')
-  -> jours de détention = max(0, julianday(COALESCE(returned_at, date('now'))) - julianday(dernier jour gratuit))
+  -> jours de détention = max(0, julianday(COALESCE(returned_at, date('now'))) - julianday(MAX(dernier jour gratuit, veille de la mise en service)))  [mise en service : voir contexte]
 container_events(id, container_id, event, event_date, detail)  -- historique du conteneur
 `;
 
@@ -78,38 +80,87 @@ function dateContext() {
 }
 
 // ── Appel Gemini ─────────────────────────────────────────────────────────────
-const KEY_PROBLEM = /api[ _]?key|API_KEY_INVALID|unregistered callers|ACCESS_TOKEN_TYPE_UNSUPPORTED|credential|unauthenticated/i;
+const KEY_PROBLEM = /api[ _]?key|API_KEY_INVALID|unregistered callers|ACCESS_TOKEN_TYPE_UNSUPPORTED|credential|unauthenticated|PERMISSION_DENIED.*(key|project)/i;
+
+/** Message clair quand le serveur n'arrive pas à joindre Google */
+function networkError(e) {
+  const c = e?.cause?.code || e?.code || '';
+  let why = 'le serveur n\'arrive pas à joindre Google';
+  if (e?.name === 'AbortError') why = 'Google n\'a pas répondu à temps (connexion lente ou coupée)';
+  else if (/ENOTFOUND|EAI_AGAIN/.test(c)) why = 'le serveur ne trouve pas l\'adresse de Google (pas d\'internet ou DNS bloqué sur le serveur)';
+  else if (/ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH/.test(c)) why = 'la connexion vers Google est bloquée (pare-feu ou réseau du serveur)';
+  else if (/CERT|SSL|TLS/i.test(c)) why = 'problème de certificat HTTPS sur le serveur';
+  return Object.assign(new Error(`Impossible de joindre Google Gemini : ${why}.${c ? ' [' + c + ']' : ''}`), { code: 'NETWORK' });
+}
+
+async function googleFetch(url, opts = {}, ms = 30000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try { return await fetch(url, { ...opts, signal: ctrl.signal }); }
+  catch (e) { throw networkError(e); }
+  finally { clearTimeout(timer); }
+}
+
+function classify(resp, data) {
+  const g = data?.error?.message || `HTTP ${resp.status}`;
+  const status = data?.error?.status || '';
+  const err = new Error(g);
+  err.http = resp.status;
+  err.google = `${resp.status} ${status} — ${g}`.trim();
+  if (resp.status === 429 || status === 'RESOURCE_EXHAUSTED') { err.code = 'QUOTA'; err.daily = /per ?day|PerDay|daily/i.test(g); }
+  else if ((resp.status === 400 || resp.status === 401 || resp.status === 403) && KEY_PROBLEM.test(g + ' ' + status)) err.code = 'BAD_KEY';
+  else if (/location is not supported|User location/i.test(g)) err.code = 'REGION';
+  else if (resp.status === 403 || resp.status === 404 || (resp.status === 400 && /model/i.test(g))) err.code = 'MODEL';
+  else err.code = 'API';
+  return err;
+}
+
+// ── Découverte des modèles autorisés pour la clé (cache 6 h) ─────────────────
+let modelCache = { key: null, at: 0, list: [] };
+const EXCLUDE = /(image|tts|audio|live|embedding|vision|computer|robotics|native|learnlm|gemma|aqa|veo|imagen|nano|banana|thinking)/i;
+function rankModel(name) {
+  // Famille d'abord (flash = meilleur équilibre ; flash-lite = plus de quota ; pro = quota gratuit faible),
+  // puis la version la plus récente (les alias « -latest » pointent sur la dernière).
+  const family = /flash-lite/.test(name) ? 200 : /flash/.test(name) ? 300 : /pro/.test(name) ? 100 : 0;
+  const v = /-latest$/.test(name) ? 9.9 : parseFloat((name.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || '0');
+  return family + v * 10 - (/preview|exp/.test(name) ? 3 : 0);
+}
+export async function listModels(key, { fresh = false } = {}) {
+  if (!fresh && modelCache.key === key && Date.now() - modelCache.at < 6 * 3600 * 1000 && modelCache.list.length) return modelCache.list;
+  const resp = await googleFetch(`${BASE_URL}/models?pageSize=200`, { headers: { 'x-goog-api-key': key } }, 15000);
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw classify(resp, data);
+  const list = (data.models || [])
+    .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+    .map(m => String(m.name || '').replace(/^models\//, ''))
+    .filter(n => /^gemini-/.test(n) && !EXCLUDE.test(n))
+    .sort((a, b) => rankModel(b) - rankModel(a));
+  modelCache = { key, at: Date.now(), list };
+  return list;
+}
+
+async function candidateModels(key) {
+  const chosen = model();
+  let list = [];
+  try { list = await listModels(key); }
+  catch (e) { if (e.code === 'BAD_KEY' || e.code === 'NETWORK' || e.code === 'REGION') throw e; list = []; }
+  const discovered = list.length > 0;
+  if (!discovered) list = FALLBACK_MODELS;
+  // Un modèle choisi à la main n'est essayé en premier que s'il existe encore pour cette clé
+  const useChosen = chosen && chosen !== 'auto' && (!discovered || list.includes(chosen));
+  const ordered = useChosen ? [chosen, ...list.filter(m => m !== chosen)] : list;
+  return [...new Set(ordered)].slice(0, 6);
+}
 
 async function callModel(m, key, body) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 30000);
-  let resp;
-  try {
-    resp = await fetch(`${BASE_URL}/models/${encodeURIComponent(m)}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify(body),
-      signal: ctrl.signal
-    });
-  } catch (e) {
-    throw Object.assign(new Error('Impossible de joindre Google Gemini : le serveur n\'a pas accès à internet (ou délai dépassé).'), { code: 'NETWORK' });
-  } finally {
-    clearTimeout(timer);
-  }
+  const resp = await googleFetch(`${BASE_URL}/models/${encodeURIComponent(m)}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify(body)
+  });
   const data = await resp.json().catch(() => ({}));
-  if (!resp.ok) {
-    const g = data?.error?.message || `HTTP ${resp.status}`;
-    const status = data?.error?.status || '';
-    const err = new Error(g);
-    err.http = resp.status;
-    err.google = `${resp.status} ${status} — ${g}`.trim();
-    if (resp.status === 429) err.code = 'QUOTA';
-    else if ((resp.status === 400 || resp.status === 401 || resp.status === 403) && KEY_PROBLEM.test(g + ' ' + status)) err.code = 'BAD_KEY';
-    else if (resp.status === 403 || resp.status === 404) err.code = 'MODEL'; // modèle non autorisé pour ce compte, ou retiré
-    else err.code = 'API';
-    throw err;
-  }
-  const text = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
+  if (!resp.ok) throw classify(resp, data);
+  const text = (data?.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
   if (!text) {
     const reason = data?.promptFeedback?.blockReason || data?.candidates?.[0]?.finishReason;
     throw Object.assign(new Error(`Réponse vide de Gemini${reason ? ' (' + reason + ')' : ''}.`), { code: 'API' });
@@ -117,6 +168,7 @@ async function callModel(m, key, body) {
   return text;
 }
 
+let lastWorkingModel = null;
 async function gemini(systemText, userText, { json = false, history = [] } = {}) {
   const key = apiKey();
   if (!key) throw Object.assign(new Error('NO_KEY'), { code: 'NO_KEY' });
@@ -129,25 +181,43 @@ async function gemini(systemText, userText, { json = false, history = [] } = {})
     contents,
     generationConfig: { temperature: json ? 0 : 0.3, ...(json ? { responseMimeType: 'application/json' } : {}) }
   };
-  const first = model();
-  const candidates = [first, ...FALLBACK_MODELS.filter(m => m !== first)];
-  let lastErr = null;
+  let candidates;
+  try { candidates = await candidateModels(key); } catch (e) { return finalError(e); }
+  // Le dernier modèle qui a marché passe en premier (évite de retenter un modèle à quota épuisé)
+  if (lastWorkingModel && candidates.includes(lastWorkingModel) && model() === 'auto') candidates = [lastWorkingModel, ...candidates.filter(m => m !== lastWorkingModel)];
+  const tried = [];
+  let lastErr = null, quotaHit = null;
   for (const m of candidates) {
     try {
       const text = await callModel(m, key, body);
-      if (m !== first) { setSetting('gemini_model', m, 'auto'); console.log(`[Assistant] Modèle « ${first} » refusé → bascule automatique sur « ${m} ».`); }
+      lastWorkingModel = m;
       return text;
     } catch (e) {
+      tried.push(`${m} (${e.code})`);
       lastErr = e;
-      if (e.code !== 'MODEL') break; // clé, quota ou réseau : changer de modèle n'y changera rien
+      if (e.code === 'QUOTA') { quotaHit = e; continue; }   // quota propre à chaque modèle : on essaie le suivant
+      if (e.code === 'MODEL' || e.code === 'API') continue;
+      break; // clé, région ou réseau : changer de modèle n'y changera rien
     }
   }
-  const g = lastErr.google ? ` [Google : ${lastErr.google}]` : '';
-  if (lastErr.code === 'BAD_KEY') throw Object.assign(new Error(`Clé API refusée par Google.${g}`), { code: 'BAD_KEY' });
-  if (lastErr.code === 'QUOTA') throw Object.assign(new Error(`Quota gratuit Gemini atteint pour le moment : réessayez dans une minute.${g}`), { code: 'QUOTA' });
-  if (lastErr.code === 'MODEL') throw Object.assign(new Error(`Aucun modèle Gemini n'est autorisé pour cette clé.${g}`), { code: 'MODEL' });
-  if (lastErr.code === 'NETWORK') throw lastErr;
-  throw Object.assign(new Error(`Erreur Gemini.${g}`), { code: 'API' });
+  if (quotaHit && (!lastErr || lastErr.code !== 'BAD_KEY')) lastErr = quotaHit;
+  lastErr.tried = tried;
+  return finalError(lastErr);
+}
+
+function finalError(e) {
+  const g = e.google ? ` [Google : ${e.google}]` : '';
+  let out;
+  if (e.code === 'BAD_KEY') out = Object.assign(new Error(`Clé API refusée par Google : elle est fausse, supprimée ou pas encore activée. Créez une nouvelle clé sur aistudio.google.com/apikey et collez-la dans les réglages (roue dentée).${g}`), { code: 'BAD_KEY' });
+  else if (e.code === 'QUOTA') out = Object.assign(new Error(e.daily
+    ? `Quota gratuit du jour épuisé sur tous les modèles disponibles : l'assistant revient demain (vers 9 h, heure de Douala). Pour ne plus être limité, activez la facturation sur le projet Google.${g}`
+    : `Trop de questions en peu de temps pour l'offre gratuite de Google : réessayez dans une minute.${g}`), { code: 'QUOTA' });
+  else if (e.code === 'REGION') out = Object.assign(new Error(`Google refuse l'accès depuis la région de votre serveur. Hébergez le serveur dans un pays où Gemini est ouvert (Europe, États-Unis…).${g}`), { code: 'REGION' });
+  else if (e.code === 'MODEL') out = Object.assign(new Error(`Aucun modèle Gemini n'est autorisé pour cette clé${e.tried ? ' (essayés : ' + e.tried.join(', ') + ')' : ''}. Créez une nouvelle clé sur aistudio.google.com/apikey.${g}`), { code: 'MODEL' });
+  else if (e.code === 'NETWORK') out = e;
+  else out = Object.assign(new Error(`Erreur de Google Gemini : ${e.message}`), { code: 'API' });
+  remember(out);
+  throw out;
 }
 
 function parseJson(text) {
@@ -211,14 +281,56 @@ assistantRouter.get('/status', (req, res) => {
   res.json({
     configured: !!key,
     model: model(),
+    active_model: lastWorkingModel,
     key_hint: key ? `…${key.slice(-4)}` : null,
-    can_configure: req.user.role === 'superadmin'
+    can_configure: req.user.role === 'superadmin',
+    last_error: req.user.role === 'superadmin' ? lastError : null
   });
+});
+
+/** Modèles disponibles pour la clé (liste déroulante des réglages) */
+assistantRouter.get('/models', requireRole('superadmin'), async (req, res) => {
+  const key = apiKey();
+  if (!key) return res.status(412).json({ error: 'Aucune clé enregistrée.' });
+  try { res.json({ models: await listModels(key, { fresh: true }), current: model() }); }
+  catch (e) { try { finalError(e); } catch (f) { res.status(502).json({ error: f.message, code: f.code }); } }
+});
+
+/**
+ * Diagnostic pas à pas : clé → accès à Google → modèles → réponse réelle.
+ * Chaque étape dit ce qui va et, sinon, quoi faire.
+ */
+assistantRouter.post('/diagnose', requireRole('superadmin'), async (req, res) => {
+  const steps = [];
+  const key = apiKey();
+  steps.push(key ? { ok: true, label: 'Clé enregistrée', detail: `se termine par …${key.slice(-4)}${/^AIza/.test(key) ? '' : ' (une clé Gemini commence en général par « AIza » : vérifiez le copier-coller)'}` }
+                 : { ok: false, label: 'Clé enregistrée', detail: 'Aucune clé. Créez-en une sur aistudio.google.com/apikey et collez-la ci-dessous.' });
+  if (!key) return res.json({ ok: false, steps });
+  let models = [];
+  try {
+    models = await listModels(key, { fresh: true });
+    steps.push({ ok: true, label: 'Accès à Google et clé acceptée', detail: 'Le serveur joint Google et la clé est valide.' });
+    steps.push(models.length ? { ok: true, label: 'Modèles disponibles', detail: `${models.length} modèle(s) : ${models.slice(0, 4).join(', ')}${models.length > 4 ? '…' : ''}` }
+                             : { ok: false, label: 'Modèles disponibles', detail: 'Google ne propose aucun modèle de texte pour cette clé. Créez une nouvelle clé.' });
+  } catch (e) {
+    let f; try { finalError(e); } catch (x) { f = x; }
+    steps.push({ ok: false, label: f.code === 'NETWORK' ? 'Accès à Google depuis le serveur' : 'Clé acceptée par Google', detail: f.message });
+    return res.json({ ok: false, steps });
+  }
+  try {
+    const text = await gemini('Réponds uniquement par le mot OK.', 'Test de connexion');
+    steps.push({ ok: true, label: "Réponse de l'IA", detail: `Modèle utilisé : ${lastWorkingModel} (réponse : « ${text.slice(0, 20)} »)` });
+    lastError = null;
+    res.json({ ok: true, steps, model: lastWorkingModel });
+  } catch (e) {
+    steps.push({ ok: false, label: "Réponse de l'IA", detail: e.message });
+    res.json({ ok: false, steps });
+  }
 });
 
 assistantRouter.post('/settings', requireRole('superadmin'), (req, res) => {
   const { api_key, model: m } = req.body || {};
-  if (api_key !== undefined) setSetting('gemini_api_key', String(api_key).trim(), req.user.username);
+  if (api_key !== undefined) { setSetting('gemini_api_key', String(api_key).replace(/\s+/g, ''), req.user.username); modelCache = { key: null, at: 0, list: [] }; lastWorkingModel = null; }
   if (m !== undefined && String(m).trim()) setSetting('gemini_model', String(m).trim(), req.user.username);
   logAudit({ username: req.user.username, role: req.user.role, action: 'UPDATE', entity: 'settings', detail: 'Réglages assistant IA modifiés', ip: req.ip });
   const key = apiKey();
@@ -229,7 +341,8 @@ assistantRouter.post('/settings', requireRole('superadmin'), (req, res) => {
 assistantRouter.post('/test', requireRole('superadmin'), async (req, res) => {
   try {
     const text = await gemini('Réponds uniquement par le mot OK.', 'Test de connexion');
-    res.json({ ok: true, model: model(), reply: text.slice(0, 40) });
+    lastError = null;
+    res.json({ ok: true, model: lastWorkingModel || model(), reply: text.slice(0, 40) });
   } catch (err) {
     if (err.code === 'NO_KEY') return res.status(412).json({ ok: false, error: 'Aucune clé enregistrée.' });
     res.status(502).json({ ok: false, error: err.message, code: err.code });
@@ -243,7 +356,7 @@ assistantRouter.post('/ask', async (req, res) => {
   if (rateLimited(req.user.username)) return res.status(429).json({ error: 'Trop de questions en peu de temps — patientez quelques minutes.' });
 
   try {
-    const ctx = dateContext();
+    const ctx = `${dateContext()} Mise en service du suivi détention = ${getSetting('det_start_date') || '2026-12-01'} (pas de détention comptée avant).`;
     // Étape 1 : question → SQL
     const plan = parseJson(await gemini(`${SQL_SYSTEM}\n${ctx}`, question, { json: true, history }));
     if (!plan) return res.status(502).json({ error: "L'assistant n'a pas compris la question — reformulez." });
@@ -278,7 +391,11 @@ assistantRouter.post('/ask', async (req, res) => {
     });
   } catch (err) {
     if (err.code === 'NO_KEY') return res.status(412).json({ error: "L'assistant n'est pas encore activé : un administrateur doit coller la clé API Gemini (gratuite) dans les réglages.", code: 'NO_KEY' });
-    if (['BAD_KEY', 'QUOTA', 'MODEL', 'NETWORK', 'API'].includes(err.code)) return res.status(502).json({ error: err.message, code: err.code });
+    if (['BAD_KEY', 'QUOTA', 'MODEL', 'NETWORK', 'API', 'REGION'].includes(err.code)) {
+      const admin = req.user.role === 'superadmin';
+      const msg = admin || err.code === 'QUOTA' ? err.message : `${err.message.replace(/\s*\[Google :[^\]]*\]/, '')} Prévenez l'administrateur.`;
+      return res.status(502).json({ error: msg, code: err.code });
+    }
     console.error('Erreur assistant:', err);
     res.status(500).json({ error: "Erreur de l'assistant." });
   }

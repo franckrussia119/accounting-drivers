@@ -30,7 +30,7 @@ import { assistantRouter } from './routes/assistant.js';
 import { pushRouter } from './routes/push.js';
 import { startReminders } from './lib/push.js';
 import { containersRouter } from './routes/containers.js';
-import { backfillRecent } from './lib/containers.js';
+import { backfillRecent, redetectMissing } from './lib/containers.js';
 import { startDetentionAlerts } from './lib/detentionAlerts.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -39,6 +39,7 @@ const __dirname = path.dirname(__filename);
 // Initialisation de la base de données et des tables
 initDatabase();
 backfillRecent(); // v4.33 — sorties récentes mises en suivi détention
+try { const n = redetectMissing('system'); if (n) console.log(`[Détention] Compagnie reconnue pour ${n} conteneur(s).`); } catch (e) { console.error('[Détention]', e.message); } // v4.34 — par le BL
 
 const app = express();
 const PORT = process.env.PORT || 3000;

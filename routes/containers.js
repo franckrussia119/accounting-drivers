@@ -17,6 +17,7 @@ import { runDetentionAlerts } from '../lib/detentionAlerts.js';
 import {
   BASE_SELECT, enrich, compute, settings, today, addEvent, freeDaysFor, detectLine,
   STATUS_LABEL, STEPS, RESPONSIBILITY, RECHARGE, lines
+  , redetectMissing, addDays
 } from '../lib/containers.js';
 
 export const containersRouter = express.Router();
@@ -123,6 +124,7 @@ containersRouter.get('/summary', (req, res) => {
       to_recharge: db.prepare(`SELECT COUNT(*) AS c, COALESCE(SUM(invoice_amount),0) AS s FROM containers WHERE recharge_status = 'a_refacturer'`).get(),
       missing_rates: missingRates,
       no_line: open.filter(c => !c.shipping_line_id).length,
+      legacy: open.filter(c => c.counted_from).length,
       settings: settings()
     });
   } catch (err) {
@@ -209,6 +211,7 @@ function linePayload(b, ex = {}) {
   return {
     name: clean(b.name) ?? ex.name,
     prefixes: b.prefixes !== undefined ? (String(b.prefixes || '').toUpperCase().split(/[\s,;]+/).filter(x => /^[A-Z]{4}$/.test(x)).join(',') || null) : ex.prefixes,
+    bl_prefixes: b.bl_prefixes !== undefined ? (String(b.bl_prefixes || '').toUpperCase().split(/[\s,;]+/).map(x => x.replace(/[^A-Z0-9]/g, '')).filter(x => x.length >= 3 && x.length <= 8).join(',') || null) : ex.bl_prefixes,
     free_days_20: pos(b.free_days_20, ex.free_days_20 ?? null),
     free_days_40: pos(b.free_days_40, ex.free_days_40 ?? null),
     rate_20: b.rate_20 !== undefined ? toInt(b.rate_20) : (ex.rate_20 || 0),
@@ -235,8 +238,9 @@ containersRouter.post('/lines', requireRole(...STAFF), (req, res) => {
   const v = linePayload(req.body || {});
   if (!v.name) return res.status(400).json({ error: 'Nom de la compagnie obligatoire.' });
   if (db.prepare('SELECT 1 FROM shipping_lines WHERE LOWER(name) = LOWER(?)').get(v.name)) return res.status(409).json({ error: 'Cette compagnie existe déjà.' });
-  const r = db.prepare(`INSERT INTO shipping_lines (name, prefixes, free_days_20, free_days_40, rate_20, rate_40, depots, is_active, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(v.name, v.prefixes, v.free_days_20, v.free_days_40, v.rate_20, v.rate_40, v.depots, v.is_active, v.notes);
+  const r = db.prepare(`INSERT INTO shipping_lines (name, prefixes, bl_prefixes, free_days_20, free_days_40, rate_20, rate_40, depots, is_active, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(v.name, v.prefixes, v.bl_prefixes, v.free_days_20, v.free_days_40, v.rate_20, v.rate_40, v.depots, v.is_active, v.notes);
+  redetectMissing(req.user.username);
   logAudit({ username: req.user.username, role: req.user.role, action: 'CREATE', entity: 'shipping_line', entity_id: r.lastInsertRowid, detail: `Compagnie ${v.name}`, ip: req.ip });
   res.status(201).json(lines());
 });
@@ -245,9 +249,10 @@ containersRouter.put('/lines/:id', requireRole(...STAFF), (req, res) => {
   const ex = db.prepare('SELECT * FROM shipping_lines WHERE id = ?').get(req.params.id);
   if (!ex) return res.status(404).json({ error: 'Compagnie introuvable.' });
   const v = linePayload(req.body || {}, ex);
-  db.prepare(`UPDATE shipping_lines SET name=?, prefixes=?, free_days_20=?, free_days_40=?, rate_20=?, rate_40=?, depots=?, is_active=?, notes=? WHERE id=?`)
-    .run(v.name, v.prefixes, v.free_days_20, v.free_days_40, v.rate_20, v.rate_40, v.depots, v.is_active, v.notes, ex.id);
+  db.prepare(`UPDATE shipping_lines SET name=?, prefixes=?, bl_prefixes=?, free_days_20=?, free_days_40=?, rate_20=?, rate_40=?, depots=?, is_active=?, notes=? WHERE id=?`)
+    .run(v.name, v.prefixes, v.bl_prefixes, v.free_days_20, v.free_days_40, v.rate_20, v.rate_40, v.depots, v.is_active, v.notes, ex.id);
   refreshFreeDays(ex.id, req.user.username);
+  redetectMissing(req.user.username);
   logAudit({ username: req.user.username, role: req.user.role, action: 'UPDATE', entity: 'shipping_line', entity_id: ex.id,
     detail: `Compagnie ${v.name} : franchise ${v.free_days_20 ?? '-'}/${v.free_days_40 ?? '-'} j, tarif ${v.rate_20}/${v.rate_40} FCFA/j`, ip: req.ip });
   res.json(lines());
@@ -268,6 +273,10 @@ containersRouter.put('/settings', requireRole(...STAFF), (req, res) => {
   const old = settings();
   if (b.default_free_days !== undefined) { const n = parseInt(b.default_free_days, 10); if (!(n >= 1 && n <= 60)) return res.status(400).json({ error: 'Franchise par défaut : entre 1 et 60 jours.' }); setSetting('det_default_free_days', String(n), req.user.username); }
   if (b.alert_days !== undefined) { const n = parseInt(b.alert_days, 10); if (!(n >= 1 && n <= 10)) return res.status(400).json({ error: 'Alerte : entre 1 et 10 jours avant.' }); setSetting('det_alert_days', String(n), req.user.username); }
+  if (b.start_date !== undefined) {
+    if (!isDate(b.start_date) || b.start_date > today()) return res.status(400).json({ error: 'Date de mise en service invalide (pas dans le futur).' });
+    setSetting('det_start_date', b.start_date, req.user.username);
+  }
   const s = settings();
   if (s.default_free_days !== old.default_free_days) {
     // conteneurs en cours sans franchise de compagnie → nouvelle valeur par défaut
@@ -276,13 +285,104 @@ containersRouter.put('/settings', requireRole(...STAFF), (req, res) => {
       addEvent(c.id, 'franchise', `Franchise par défaut modifiée : ${c.free_days} → ${s.default_free_days} j.`, req.user.username);
     }
   }
-  logAudit({ username: req.user.username, role: req.user.role, action: 'UPDATE', entity: 'settings', detail: `Détention : franchise par défaut ${s.default_free_days} j, alerte ${s.alert_days} j avant`, ip: req.ip });
+  logAudit({ username: req.user.username, role: req.user.role, action: 'UPDATE', entity: 'settings', detail: `Détention : franchise par défaut ${s.default_free_days} j, alerte ${s.alert_days} j avant, comptage depuis le ${s.start_date}`, ip: req.ip });
   res.json(s);
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
 // Un conteneur
 // ═════════════════════════════════════════════════════════════════════════════
+
+// ═════════════════════════════════════════════════════════════════════════════
+// v4.34 — Actions groupées (bureau)
+// ═════════════════════════════════════════════════════════════════════════════
+function bulkIds(b) {
+  const ids = [...new Set((Array.isArray(b?.ids) ? b.ids : []).map(x => parseInt(x, 10)).filter(x => x > 0))];
+  if (!ids.length) throw Object.assign(new Error('Aucun conteneur sélectionné.'), { code: 400 });
+  if (ids.length > 500) throw Object.assign(new Error('500 conteneurs maximum à la fois.'), { code: 400 });
+  return ids;
+}
+function bulkRun(req, res, fn, label) {
+  let ids;
+  try { ids = bulkIds(req.body); } catch (e) { return res.status(e.code || 400).json({ error: e.message }); }
+  const done = [], skipped = [];
+  db.exec('BEGIN');
+  try {
+    for (const id of ids) {
+      const c = getOne(id);
+      if (!c) { skipped.push({ id, reason: 'introuvable' }); continue; }
+      const r = fn(c);
+      if (r === true) done.push(id); else skipped.push({ id, number: c.container_number, reason: r });
+    }
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch (_) {}
+    if (e.code === 400) return res.status(400).json({ error: e.message });
+    console.error('Erreur action groupée:', e);
+    return res.status(500).json({ error: 'Erreur lors de l\'action groupée.' });
+  }
+  logAudit({ username: req.user.username, role: req.user.role, action: 'UPDATE', entity: 'container', detail: `${label} : ${done.length} conteneur(s)${skipped.length ? `, ${skipped.length} ignoré(s)` : ''}`, ip: req.ip });
+  res.json({ done: done.length, skipped });
+}
+
+/**
+ * Marquer comme rendus en une fois (rattrapage de la mise en service).
+ * mode 'avant_service' : rendu avant la mise en service, date exacte inconnue → aucune détention comptée.
+ * mode 'date' : rendu à la date indiquée.
+ */
+containersRouter.post('/bulk/close', requireRole(...STAFF), (req, res) => {
+  const b = req.body || {};
+  const reason = clean(b.reason);
+  if (!reason) return res.status(400).json({ error: 'Indiquez un motif (ex : rendus avant la mise en service du suivi).' });
+  const mode = b.mode === 'date' ? 'date' : 'avant_service';
+  const s = settings();
+  if (mode === 'date' && (!isDate(b.return_date) || b.return_date > today())) return res.status(400).json({ error: 'Date de retour invalide.' });
+  bulkRun(req, res, c => {
+    if (c.status === 'restitue') return 'déjà restitué';
+    if (c.status === 'annule') return 'sortie annulée';
+    let date = mode === 'date' ? b.return_date : addDays(s.start_date, -1);
+    if (date < c.exit_date) {
+      if (mode === 'date') return `retour avant la sortie (${dFr(c.exit_date)})`;
+      date = c.exit_date; // sorti après… ne devrait pas arriver, sécurité
+    }
+    if (mode === 'avant_service' && c.exit_date >= s.start_date) return 'sorti après la mise en service : indiquez une date';
+    db.prepare(`UPDATE containers SET status = 'restitue', returned_at = ?, returned_by = ?, admin_close_reason = ?, eir_number = COALESCE(?, eir_number), updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+      .run(date, req.user.username, reason, clean(b.eir_number), c.id);
+    addEvent(c.id, 'cloture', mode === 'avant_service'
+      ? `Marqué rendu avant la mise en service du suivi (${dFr(s.start_date)}), date exacte inconnue : ${reason}`
+      : `Marqué rendu le ${dFr(date)} (action groupée, sans photo EIR) : ${reason}`, req.user.username, date);
+    return true;
+  }, mode === 'avant_service' ? 'Rendus avant la mise en service' : 'Restitution groupée');
+});
+
+/** Attribuer la compagnie maritime à plusieurs conteneurs */
+containersRouter.post('/bulk/line', requireRole(...STAFF), (req, res) => {
+  const lineId = parseInt(req.body?.shipping_line_id, 10) || null;
+  const line = lineId ? db.prepare('SELECT * FROM shipping_lines WHERE id = ?').get(lineId) : null;
+  if (!line) return res.status(400).json({ error: 'Choisissez une compagnie.' });
+  bulkRun(req, res, c => {
+    if (c.status === 'annule') return 'sortie annulée';
+    const fd = c.free_days_source === 'manuel' || c.status === 'restitue' ? { days: c.free_days, source: c.free_days_source } : freeDaysFor(line.id, c.container_size);
+    db.prepare('UPDATE containers SET shipping_line_id = ?, free_days = ?, free_days_source = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(line.id, fd.days, fd.source, c.id);
+    addEvent(c.id, 'modif', `Compagnie : ${line.name}${fd.days !== c.free_days ? ` · franchise ${c.free_days} → ${fd.days} j` : ''}`, req.user.username);
+    return true;
+  }, `Compagnie ${line.name}`);
+});
+
+/** Même franchise négociée pour plusieurs conteneurs (ex : tous les conteneurs d'un BL) */
+containersRouter.post('/bulk/free-days', requireRole(...STAFF), (req, res) => {
+  const n = parseInt(req.body?.free_days, 10);
+  const reason = clean(req.body?.reason);
+  if (!(n >= 1 && n <= 120)) return res.status(400).json({ error: 'Franchise : entre 1 et 120 jours.' });
+  if (!reason) return res.status(400).json({ error: 'Indiquez pourquoi la franchise change.' });
+  bulkRun(req, res, c => {
+    if (['restitue', 'annule'].includes(c.status)) return c.status === 'restitue' ? 'déjà restitué' : 'sortie annulée';
+    db.prepare(`UPDATE containers SET free_days = ?, free_days_source = 'manuel', updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(n, c.id);
+    addEvent(c.id, 'franchise', `Franchise ${c.free_days} → ${n} j (action groupée) : ${reason}`, req.user.username);
+    return true;
+  }, `Franchise ${n} j`);
+});
+
 containersRouter.get('/:id', (req, res) => {
   const c = full(req.params.id);
   if (!c) return res.status(404).json({ error: 'Conteneur introuvable.' });

@@ -213,7 +213,7 @@ portRouter.get('/refs', (req, res) => {
         SELECT destination, MAX(created_at) FROM port_exit_rows WHERE destination IS NOT NULL AND destination <> '' GROUP BY destination
       ) GROUP BY UPPER(name) ORDER BY MAX(d) DESC LIMIT 150`).all().map(r => r.name);
     const ports = db.prepare(`SELECT DISTINCT port FROM port_sheets WHERE port IS NOT NULL AND port <> '' ORDER BY id DESC LIMIT 10`).all().map(r => r.port);
-    const lines = shippingLines().filter(l => l.is_active).map(l => ({ id: l.id, name: l.name, prefixes: l.prefixes, free_days_20: l.free_days_20, free_days_40: l.free_days_40, depots: l.depots }));
+    const lines = shippingLines().filter(l => l.is_active).map(l => ({ id: l.id, name: l.name, prefixes: l.prefixes, bl_prefixes: l.bl_prefixes, free_days_20: l.free_days_20, free_days_40: l.free_days_40, depots: l.depots }));
     res.json({ trucks, drivers, subcontractors, clients, destinations, ports, lines, detention: detSettings(), today: todayISO(), user: req.user });
   } catch (err) {
     console.error('Erreur port refs:', err);

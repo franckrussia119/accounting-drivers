@@ -442,7 +442,12 @@ export function initDatabase() {
     );
   `);
   migrateAddColumnIfMissing('port_exit_rows', 'shipping_line_id', 'INTEGER');
+  // v4.34 : reconnaissance de la compagnie par le début du BL (ex : MEDU… = MSC)
+  migrateAddColumnIfMissing('shipping_lines', 'bl_prefixes', 'TEXT');
   seedShippingLines();
+  if (!getSetting('det_bl_seed')) { // une seule fois : MEDU… = BL MSC
+    try { db.prepare(`UPDATE shipping_lines SET bl_prefixes = 'MEDU' WHERE name = 'MSC' AND bl_prefixes IS NULL`).run(); db.prepare(`INSERT OR REPLACE INTO app_settings (key, value, updated_by) VALUES ('det_bl_seed', '1', 'system')`).run(); } catch (_) {}
+  }
 
   // Rétro-remplissage : voyages existants sans chauffeur habituel connu →
   // on prend l'affectation actuelle du camion (meilleure information dispo).

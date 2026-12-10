@@ -6,6 +6,21 @@ Conçue avec une interface moderne inspirée des applications Fintech, 100% en F
 
 ---
 
+## Nouveautés v4.34 : mise en service de la détention et assistant IA
+
+- **Détention comptée à partir du 01/12/2026** (réglable dans Détention → Compagnies et franchises → « Détention comptée à partir du »). Un conteneur sorti avant cette date dont la franchise était déjà finie ne compte la détention qu'à partir de ce jour-là ; la vraie date limite reste affichée, avec « compté depuis le 1 déc. ».
+- **Actions groupées** : cases à cocher dans la liste, puis :
+  - « Marquer comme rendus » : soit « rendus avant la mise en service, date inconnue » (aucune détention comptée), soit à une date précise ; motif obligatoire, EIR facultatif. Réservé au rattrapage : pour les nouveaux retours, la photo de l'EIR reste obligatoire.
+  - « Compagnie… » : attribuer la compagnie maritime à plusieurs conteneurs.
+  - « Franchise… » : même franchise négociée pour plusieurs conteneurs (motif obligatoire).
+  - Bouton « Sélectionner ces conteneurs » pour prendre d'un coup toutes les sorties d'avant la mise en service.
+- **Compagnie reconnue par le BL** : nouvelle colonne « Début du BL » par compagnie (MEDU = MSC déjà rempli). Indispensable pour les conteneurs de sociétés de location (TIIU, TCNU, UETU, MSNU…). En enregistrant un préfixe, les conteneurs en cours sans compagnie sont mis à jour.
+- **Alerte** si la franchise par défaut est très courte (moins de 3 jours).
+- **Assistant IA** :
+  - plus de liste de modèles figée : l'application demande à Google les modèles autorisés pour la clé, choisit le meilleur et passe au suivant si l'un est refusé ou a épuisé son quota gratuit ;
+  - bouton **Diagnostic** (roue dentée de l'assistant) : clé enregistrée, accès à Google, modèles disponibles, vraie réponse, avec pour chaque étape ce qui ne va pas et quoi faire ;
+  - messages d'erreur clairs (clé refusée, quota du jour épuisé, région non autorisée, serveur sans accès à Google) et bouton « Lancer le diagnostic » sous l'erreur pour le superadmin.
+
 ## Nouveautés v4.33 : détention conteneurs
 
 **Le compteur démarre quand l'agent au port enregistre la sortie sur sa fiche.** Date de sortie = date de la fiche = jour 1 de franchise. Le bureau n'a rien à faire pour lancer le compteur ; l'import en voyage rattache seulement le voyage au conteneur.

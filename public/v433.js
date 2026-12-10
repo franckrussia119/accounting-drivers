@@ -87,11 +87,12 @@
   // ═════════════════════════════════════════════════════════════════════
   // Vue principale
   // ═════════════════════════════════════════════════════════════════════
-  const D = { tab: 'suivi', scope: 'urgent', level: null, q: '', line: '', client: '', rows: [], sum: null, meta: null, from: null, to: null };
+  const D = { sel: new Set(), tab: 'suivi', scope: 'urgent', level: null, q: '', line: '', client: '', rows: [], sum: null, meta: null, from: null, to: null };
 
   async function loadDetention() {
     const root = $('view-detention');
     if (!root) return;
+    D.sel.clear();
     if (!D.meta) { try { D.meta = await api('GET', '/api/containers/meta'); } catch (_) { D.meta = { lines: [] }; } }
     root.innerHTML = `<div class="v4-head"><div><h2>Détention conteneurs</h2>
         <p>Le compteur démarre dès que l'agent au port enregistre la sortie. Le vide doit revenir au dépôt avant la fin de la franchise, avec l'EIR comme preuve.</p></div>
@@ -156,10 +157,86 @@
       fetchSummary(); fetchList();
     });
     const notes = [];
+    if (s.legacy) notes.push(`<div class="det-note" style="background:var(--bg-subtle);color:var(--text-main);border-color:var(--border-color)"><span><b>${plural(s.legacy, 'conteneur')} sorti${s.legacy > 1 ? 's' : ''} avant la mise en service du suivi (${dFr(s.settings.start_date)})</b> : leur détention n'est comptée qu'à partir de cette date. Ceux qui sont déjà rendus : sélectionnez-les, puis « Marquer comme rendus ».</span>${canWrite() ? '<button class="btn btn-secondary btn-sm" data-legacy>Sélectionner ces conteneurs</button>' : ''}</div>`);
+    if (s.settings.default_free_days < 3) notes.push(`<div class="det-note"><span><b>Franchise par défaut très courte (${s.settings.default_free_days} j)</b> : elle s'applique à tous les conteneurs sans compagnie reconnue, ce qui les met vite en rouge. Vérifiez-la.</span>${canWrite() ? '<button class="btn btn-secondary btn-sm" data-set>Vérifier</button>' : ''}</div>`);
     if (s.missing_rates) notes.push(`<div class="det-note"><span><b>Tarif de détention manquant</b> pour ${plural(s.missing_rates, 'compagnie')} qui ${s.missing_rates > 1 ? 'ont' : 'a'} des conteneurs dehors : le coût estimé reste à 0.</span>${canWrite() ? '<button class="btn btn-secondary btn-sm" data-set>Renseigner</button>' : ''}</div>`);
     if (s.no_line) notes.push(`<div class="det-note"><span><b>${plural(s.no_line, 'conteneur')} sans compagnie maritime</b> : la franchise par défaut (${s.settings.default_free_days} j) s'applique. Ouvrez-les pour préciser la compagnie.</span></div>`);
     $('det-notes').innerHTML = notes.join('');
     $('det-notes').querySelectorAll('[data-set]').forEach(b => b.onclick = settingsModal);
+    $('det-notes').querySelectorAll('[data-legacy]').forEach(b => b.onclick = async () => {
+      D.scope = 'open'; D.level = 'legacy'; D.sel.clear();
+      document.querySelectorAll('#det-scope button').forEach(x => x.classList.toggle('on', x.dataset.s === 'open'));
+      await fetchList();
+      D.rows.forEach(r => D.sel.add(r.id));
+      paintSel();
+    });
+  }
+
+  // ── Sélection et actions groupées (v4.34)
+  function paintSel() {
+    const list = $('det-list'); if (!list) return;
+    list.querySelectorAll('input[data-sel]').forEach(cb => { cb.checked = D.sel.has(+cb.dataset.sel); cb.closest('tr').classList.toggle('det-picked', cb.checked); });
+    const all = list.querySelector('#det-all');
+    if (all) { const n = D.rows.filter(r => D.sel.has(r.id)).length; all.checked = n > 0 && n === D.rows.length; all.indeterminate = n > 0 && n < D.rows.length; }
+    let bar = $('det-bulk');
+    if (!D.sel.size) { if (bar) bar.remove(); return; }
+    if (!bar) {
+      bar = document.createElement('div'); bar.id = 'det-bulk'; bar.className = 'det-bulk';
+      bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Actions sur la sélection');
+      ($('view-detention') || document.body).appendChild(bar);
+    }
+    bar.innerHTML = `<b>${plural(D.sel.size, 'conteneur')} sélectionné${D.sel.size > 1 ? 's' : ''}</b>
+      <button class="btn btn-primary btn-sm" data-b="close">Marquer comme rendus…</button>
+      <button class="btn btn-secondary btn-sm" data-b="line">Compagnie…</button>
+      <button class="btn btn-secondary btn-sm" data-b="days">Franchise…</button>
+      <button class="btn-icon" data-b="clear" aria-label="Annuler la sélection">&times;</button>`;
+    bar.querySelector('[data-b="clear"]').onclick = () => { D.sel.clear(); paintSel(); };
+    bar.querySelector('[data-b="close"]').onclick = bulkClose;
+    bar.querySelector('[data-b="line"]').onclick = bulkLine;
+    bar.querySelector('[data-b="days"]').onclick = bulkDays;
+  }
+  async function bulkPost(url, body, m) {
+    try {
+      const r = await api('POST', url, { ...body, ids: [...D.sel] });
+      m.close();
+      const sk = r.skipped || [];
+      toast(`${plural(r.done, 'conteneur')} mis à jour${sk.length ? ` · ${sk.length} ignoré${sk.length > 1 ? 's' : ''} (${[...new Set(sk.map(x => x.reason))].join(', ')})` : ''}`, sk.length && !r.done ? 'danger' : 'success');
+      D.sel.clear(); if (D.level === 'legacy') D.level = null; paintSel(); fetchSummary(); fetchList();
+    } catch (e) { toast(e.message, 'danger'); }
+  }
+  function bulkClose() {
+    const s = (D.sum && D.sum.settings) || {};
+    const sel = D.rows.filter(r => D.sel.has(r.id));
+    const legacy = sel.filter(r => r.exit_date < (s.start_date || '')).length;
+    const m = modal(`Marquer ${plural(D.sel.size, 'conteneur')} comme rendus`, `
+      <div class="det-form" style="grid-template-columns:1fr">
+        <label class="chk"><input type="radio" name="bc-mode" value="avant_service" ${legacy ? 'checked' : 'disabled'}> Rendus avant la mise en service (${dFr(s.start_date)}), date exacte inconnue : aucune détention comptée</label>
+        <label class="chk"><input type="radio" name="bc-mode" value="date" ${legacy ? '' : 'checked'}> Rendus à une date précise</label>
+        <div id="bc-date-box" style="${legacy ? 'display:none' : ''}"><label for="bc-date">Date de retour</label><input class="form-control" type="date" id="bc-date" max="${todayISO()}" value="${todayISO()}"></div>
+        <div><label for="bc-reason">Motif (obligatoire)</label><input class="form-control" id="bc-reason" value="${legacy ? 'Rendus avant la mise en service du suivi détention' : ''}"></div>
+        <div><label for="bc-eir">N° EIR (facultatif)</label><input class="form-control" id="bc-eir"></div>
+        <p style="font-size:.8rem;color:var(--text-muted);margin:0">Rattrapage sans photo d'EIR : chaque conteneur garde la trace de cette clôture (qui, quand, motif). Pour les nouveaux retours, utilisez la restitution avec la photo de l'EIR.</p>
+      </div>`, '<button class="btn btn-secondary" data-x>Annuler</button><button class="btn btn-primary" data-ok>Marquer comme rendus</button>');
+    m.querySelectorAll('[name="bc-mode"]').forEach(r => r.onchange = () => { m.querySelector('#bc-date-box').style.display = m.querySelector('[name="bc-mode"]:checked').value === 'date' ? '' : 'none'; });
+    m.querySelector('[data-ok]').onclick = () => bulkPost('/api/containers/bulk/close', {
+      mode: m.querySelector('[name="bc-mode"]:checked').value, return_date: m.querySelector('#bc-date').value,
+      reason: m.querySelector('#bc-reason').value.trim(), eir_number: m.querySelector('#bc-eir').value.trim() || undefined
+    }, m);
+  }
+  function bulkLine() {
+    const lines = (D.meta && D.meta.lines || []).filter(l => l.is_active);
+    const m = modal(`Compagnie pour ${plural(D.sel.size, 'conteneur')}`, `<label for="bl-line" style="font-size:.8rem;color:var(--text-muted)">Compagnie maritime</label>
+      <select class="form-control" id="bl-line">${lines.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select>
+      <p style="font-size:.8rem;color:var(--text-muted);margin:.6rem 0 0">La franchise de la compagnie s'applique, sauf aux conteneurs à franchise négociée.</p>`,
+      '<button class="btn btn-secondary" data-x>Annuler</button><button class="btn btn-primary" data-ok>Appliquer</button>');
+    m.querySelector('[data-ok]').onclick = () => bulkPost('/api/containers/bulk/line', { shipping_line_id: m.querySelector('#bl-line').value }, m);
+  }
+  function bulkDays() {
+    const m = modal(`Franchise pour ${plural(D.sel.size, 'conteneur')}`, `<div class="det-form" style="grid-template-columns:1fr">
+      <div><label for="bd-days">Jours de franchise (le jour de sortie compte comme jour 1)</label><input class="form-control" type="number" min="1" max="120" id="bd-days"></div>
+      <div><label for="bd-reason">Motif (accord client, BL négocié…)</label><input class="form-control" id="bd-reason"></div></div>`,
+      '<button class="btn btn-secondary" data-x>Annuler</button><button class="btn btn-primary" data-ok>Appliquer</button>');
+    m.querySelector('[data-ok]').onclick = () => bulkPost('/api/containers/bulk/free-days', { free_days: m.querySelector('#bd-days').value, reason: m.querySelector('#bd-reason').value.trim() }, m);
   }
 
   async function fetchList() {
@@ -171,6 +248,7 @@
       if (D.line) qs.set('line', D.line);
       let rows = await api('GET', '/api/containers?' + qs);
       if (D.level === 'recharge') rows = rows.filter(r => r.recharge_status === 'a_refacturer');
+      else if (D.level === 'legacy') rows = rows.filter(r => r.counted_from);
       else if (D.level) rows = rows.filter(r => r.level === D.level);
       D.rows = rows;
       if (!rows.length) {
@@ -178,18 +256,26 @@
         return;
       }
       list.innerHTML = `<table class="det-table"><thead><tr>
-          <th>Compteur</th><th>Conteneur</th><th>Client</th><th>Camion · chauffeur</th><th>Sortie</th><th>Limite</th><th>Étape</th><th class="n">Détention</th>
+          ${canWrite() ? '<th style="width:2rem"><input type="checkbox" id="det-all" aria-label="Tout sélectionner"></th>' : ''}<th>Compteur</th><th>Conteneur</th><th>Client</th><th>Camion · chauffeur</th><th>Sortie</th><th>Limite</th><th>Étape</th><th class="n">Détention</th>
         </tr></thead><tbody>${rows.map(c => `<tr data-id="${c.id}">
+          ${canWrite() ? `<td class="det-cb"><input type="checkbox" data-sel="${c.id}" aria-label="Sélectionner ${esc(c.container_number)}"></td>` : ''}
           <td><span class="det-count ${c.level}">${esc(countLabel(c))}</span></td>
           <td><span class="mono">${esc(c.container_number)}</span>${c.container_size ? `<span class="det-tag">${esc(c.container_size)}'</span>` : ''}<span class="sub">${esc(c.line_name || 'Compagnie ?')}${c.bl_number ? ' · BL ' + esc(c.bl_number) : ''}</span></td>
           <td>${esc(c.client_name || '—')}<span class="sub">${esc(c.destination || '')}</span></td>
           <td>${esc(c.truck_code || '—')}${c.is_external ? '<span class="det-tag">externe</span>' : ''}<span class="sub">${esc(c.driver_name || '')}</span></td>
           <td>${esc(dFr(c.exit_date))}<span class="sub">${esc(c.exit_time || '')}${c.sheet_no ? ' · ' + esc(c.agent_name || '') : ''}</span></td>
-          <td>${esc(dFr(c.deadline))}<span class="sub">${c.free_days} j${c.free_days_source === 'manuel' ? ' (négocié)' : c.free_days_source === 'defaut' ? ' (défaut)' : ''}</span></td>
+          <td>${esc(dFr(c.deadline))}<span class="sub">${c.free_days} j${c.free_days_source === 'manuel' ? ' (négocié)' : c.free_days_source === 'defaut' ? ' (défaut)' : ''}${c.counted_from ? ` · compté depuis le ${esc(dShort(c.counted_from))}` : ''}</span></td>
           <td>${esc(c.status_label)}${c.status === 'restitue' ? `<span class="sub">${esc(dFr(c.returned_at))}${c.eir_number ? ' · EIR ' + esc(c.eir_number) : ''}${c.admin_close_reason ? ' · sans photo' : ''}</span>` : ''}</td>
           <td class="n">${c.invoice_amount ? `${num(c.invoice_amount)}<span class="sub">facturé${c.recharge_status ? ' · ' + esc(RECH[c.recharge_status]) : ''}</span>` : c.detention_days ? `${c.est_cost ? '≈ ' + num(c.est_cost) : '—'}<span class="sub">${plural(c.detention_days, 'jour')}</span>` : '<span class="sub">—</span>'}</td>
         </tr>`).join('')}</tbody></table>`;
-      list.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => openContainer(+tr.dataset.id));
+      list.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = e => { if (e.target.closest('.det-cb')) return; openContainer(+tr.dataset.id); });
+      list.querySelectorAll('input[data-sel]').forEach(cb => cb.onchange = () => { const id = +cb.dataset.sel; cb.checked ? D.sel.add(id) : D.sel.delete(id); paintSel(); });
+      list.querySelectorAll('.det-cb').forEach(td => td.onclick = e => { if (e.target.tagName !== 'INPUT') { const cb = td.querySelector('input'); cb.checked = !cb.checked; cb.onchange(); } });
+      const all = list.querySelector('#det-all');
+      if (all) all.onchange = () => { D.rows.forEach(r => all.checked ? D.sel.add(r.id) : D.sel.delete(r.id)); paintSel(); };
+      // la sélection ne garde que les conteneurs visibles
+      [...D.sel].forEach(id => { if (!rows.some(r => r.id === id)) D.sel.delete(id); });
+      paintSel();
     } catch (e) {
       list.innerHTML = `<div class="v4-empty"><b>Erreur</b>${esc(e.message)}</div>`;
     }
@@ -229,7 +315,7 @@
             <p>${esc(c.client_name || 'Client ?')}${c.destination ? ' → ' + esc(c.destination) : ''} · ${esc([c.truck_code, c.driver_name].filter(Boolean).join(' · ') || '—')}</p>
             <p>${c.status === 'restitue' ? `Rendu le <b>${esc(dFr(c.returned_at))}</b>${c.detention_days ? `, <b>${plural(c.detention_days, 'jour')} après la franchise</b>${c.est_cost ? ' (≈ ' + money(c.est_cost) + ')' : ''}` : ', dans la franchise'}.`
               : c.status === 'annule' ? 'La sortie a été rejetée par le bureau : pas de suivi.'
-              : `Franchise de <b>${c.free_days} j</b> depuis le ${esc(dFr(c.exit_date))} : dernier jour gratuit le <b>${esc(dFr(c.deadline))}</b>.${c.detention_days ? ` Déjà <b>${plural(c.detention_days, 'jour')}</b> de détention${c.est_cost ? ' ≈ ' + money(c.est_cost) : ''}.` : ''}`}</p></div>
+              : `Franchise de <b>${c.free_days} j</b> depuis le ${esc(dFr(c.exit_date))} : dernier jour gratuit le <b>${esc(dFr(c.deadline))}</b>.${c.counted_from ? ` Sorti avant la mise en service du suivi : détention comptée depuis le <b>${esc(dFr(c.counted_from))}</b>.` : ''}${c.detention_days ? ` Déjà <b>${plural(c.detention_days, 'jour')}</b> de détention${c.est_cost ? ' ≈ ' + money(c.est_cost) : ''}.` : ''}`}</p></div>
         </div>
         <div class="det-grid"><div>
           <div class="det-sec"><h5>Parcours</h5><ul class="det-steps">
@@ -415,19 +501,21 @@
     const row = l => `<tr data-id="${l ? l.id : ''}">
       <td><input class="form-control" data-k="name" value="${esc(l ? l.name : '')}" placeholder="Nom"></td>
       <td><input class="form-control" data-k="prefixes" value="${esc(l ? l.prefixes || '' : '')}" placeholder="${l ? '' : 'ABCU'}"></td>
+      <td><input class="form-control" data-k="bl_prefixes" value="${esc(l ? l.bl_prefixes || '' : '')}" placeholder="${l ? '' : 'MEDU'}"></td>
       <td><input class="form-control num" data-k="free_days_20" value="${l && l.free_days_20 ? l.free_days_20 : ''}" placeholder="${s.default_free_days}"></td>
       <td><input class="form-control num" data-k="free_days_40" value="${l && l.free_days_40 ? l.free_days_40 : ''}" placeholder="${s.default_free_days}"></td>
       <td><input class="form-control num" data-k="rate_20" value="${l && l.rate_20 ? num(l.rate_20) : ''}" placeholder="0"></td>
       <td><input class="form-control num" data-k="rate_40" value="${l && l.rate_40 ? num(l.rate_40) : ''}" placeholder="0"></td>
       <td><input class="form-control" data-k="depots" value="${esc(l ? l.depots || '' : '')}" placeholder="Dépôt A, Dépôt B"></td>
       <td style="text-align:center"><input type="checkbox" data-k="is_active" ${!l || l.is_active ? 'checked' : ''} aria-label="Active"></td></tr>`;
-    const m = modal('Compagnies maritimes et franchises', `<style>.det-lines input[data-k="name"]{min-width:8.5rem}.det-lines input[data-k="prefixes"]{min-width:9rem}.det-lines input[data-k="depots"]{min-width:11rem}.det-lines input.num{min-width:5.2rem}</style>
-      <div class="det-form" style="grid-template-columns:repeat(2,minmax(0,220px));margin-bottom:1rem">
+    const m = modal('Compagnies maritimes et franchises', `<style>.det-lines input[data-k="name"]{min-width:8.5rem}.det-lines input[data-k="prefixes"]{min-width:9rem}.det-lines input[data-k="bl_prefixes"]{min-width:8rem}.det-lines input[data-k="depots"]{min-width:11rem}.det-lines input.num{min-width:5.2rem}</style>
+      <div class="det-form" style="grid-template-columns:repeat(3,minmax(0,210px));margin-bottom:1rem">
         <div><label for="ds-def">Franchise par défaut (jours)</label><input class="form-control" id="ds-def" type="number" min="1" max="60" value="${s.default_free_days}"></div>
         <div><label for="ds-alert">Alerter combien de jours avant</label><input class="form-control" id="ds-alert" type="number" min="1" max="10" value="${s.alert_days}"></div>
+        <div><label for="ds-start">Détention comptée à partir du</label><input class="form-control" id="ds-start" type="date" max="${todayISO()}" value="${esc(s.start_date || '')}"></div>
       </div>
-      <p style="font-size:.82rem;color:var(--text-muted);margin:0 0 .6rem">Le jour de sortie du port compte comme jour 1. Laissez la franchise vide pour appliquer la valeur par défaut. Les préfixes (4 lettres du numéro de conteneur) permettent de reconnaître la compagnie automatiquement sur le téléphone de l'agent.</p>
-      <div class="det-scroll" style="max-height:52vh"><table class="det-table det-lines"><thead><tr><th>Compagnie</th><th>Préfixes</th><th>Franchise 20'</th><th>Franchise 40'</th><th>FCFA / jour 20'</th><th>FCFA / jour 40'</th><th>Dépôts de retour</th><th>Active</th></tr></thead>
+      <p style="font-size:.82rem;color:var(--text-muted);margin:0 0 .6rem">Le jour de sortie du port compte comme jour 1. Laissez la franchise vide pour appliquer la valeur par défaut. Les préfixes du conteneur (4 lettres) et le début du BL (ex : MEDU pour MSC) servent à reconnaître la compagnie automatiquement, y compris pour les conteneurs de sociétés de location (TIIU, TCNU, UETU…).</p>
+      <div class="det-scroll" style="max-height:52vh"><table class="det-table det-lines"><thead><tr><th>Compagnie</th><th>Préfixes conteneur</th><th>Début du BL</th><th>Franchise 20'</th><th>Franchise 40'</th><th>FCFA / jour 20'</th><th>FCFA / jour 40'</th><th>Dépôts de retour</th><th>Active</th></tr></thead>
       <tbody id="ds-rows">${meta.lines.map(row).join('')}</tbody></table></div>
       <button class="btn btn-secondary btn-sm" id="ds-add" style="margin-top:.6rem">Ajouter une compagnie</button>`,
       '<button class="btn btn-secondary" data-x>Fermer</button><button class="btn btn-primary" id="ds-save">Enregistrer</button>', true);
@@ -436,11 +524,11 @@
     m.querySelector('#ds-save').onclick = async () => {
       const btn = m.querySelector('#ds-save'); btn.disabled = true;
       try {
-        await api('PUT', '/api/containers/settings', { default_free_days: m.querySelector('#ds-def').value, alert_days: m.querySelector('#ds-alert').value });
+        await api('PUT', '/api/containers/settings', { default_free_days: m.querySelector('#ds-def').value, alert_days: m.querySelector('#ds-alert').value, start_date: m.querySelector('#ds-start').value || undefined });
         for (const tr of m.querySelectorAll('#ds-rows tr')) {
           const v = k => tr.querySelector(`[data-k="${k}"]`);
           const body = {
-            name: v('name').value.trim(), prefixes: v('prefixes').value,
+            name: v('name').value.trim(), prefixes: v('prefixes').value, bl_prefixes: v('bl_prefixes').value,
             free_days_20: v('free_days_20').value, free_days_40: v('free_days_40').value,
             rate_20: digits(v('rate_20').value), rate_40: digits(v('rate_40').value),
             depots: v('depots').value, is_active: v('is_active').checked
