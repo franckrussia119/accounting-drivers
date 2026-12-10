@@ -258,7 +258,7 @@
   }
 
   function rowHtml(r, s) {
-    const ctnState = r.container_check === 'ok' ? '<span class="v4-ok">✓ valide</span>' : (r.container_check === 'cle' || r.container_check === 'format') ? '<span class="v4-bad">à vérifier</span>' : '';
+    const ctnState = r.container_check === 'ok' ? '<span class="v4-ok"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px"><polyline points="20 6 9 17 4 12"/></svg> valide</span>' : (r.container_check === 'cle' || r.container_check === 'format') ? '<span class="v4-bad">à vérifier</span>' : '';
     const top = `<div class="v4-row-top">
       <div class="t">${esc(r.exit_time || '--:--')}</div>
       <div><div class="lbl">${r.is_external ? 'TRANSPORTEUR EXTERNE' : 'CAMION · CHAUFFEUR'}</div>
@@ -747,7 +747,7 @@
       out.innerHTML = '<span style="color:var(--text-muted)">Diagnostic en cours (clé, accès à Google, modèles, réponse)…</span>';
       try {
         const d = await api('POST', '/api/assistant/diagnose');
-        out.innerHTML = `<ul style="list-style:none;padding:0;margin:0;display:grid;gap:.45rem">${d.steps.map(st => `<li style="display:grid;grid-template-columns:1.3rem 1fr;gap:.3rem"><span style="font-weight:800;color:${st.ok ? 'var(--success-text)' : 'var(--danger-text)'}">${st.ok ? '✓' : '✗'}</span><span><b>${esc(st.label)}</b><br><span style="color:var(--text-muted)">${esc(st.detail)}</span></span></li>`).join('')}</ul>`;
+        out.innerHTML = `<ul style="list-style:none;padding:0;margin:0;display:grid;gap:.45rem">${d.steps.map(st => `<li style="display:grid;grid-template-columns:1.3rem 1fr;gap:.3rem"><span style="font-weight:800;color:${st.ok ? 'var(--success-text)' : 'var(--danger-text)'}">${st.ok ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px"><polyline points="20 6 9 17 4 12"/></svg>' : '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true" style="vertical-align:-2px"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'}</span><span><b>${esc(st.label)}</b><br><span style="color:var(--text-muted)">${esc(st.detail)}</span></span></li>`).join('')}</ul>`;
         if (d.ok) { AI.status.active_model = d.model; AI.status.last_error = null; toast('L\'assistant fonctionne (modèle ' + d.model + ')'); }
       } catch (e) { out.innerHTML = `<div style="color:var(--danger-text)">${esc(e.message)}</div>`; }
     };

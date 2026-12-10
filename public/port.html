@@ -580,9 +580,9 @@
     const [b, sp] = {
       ok: [c.days_left, c.days_left > 1 ? 'JOURS' : 'JOUR'], bientot: [c.days_left, c.days_left > 1 ? 'JOURS' : 'JOUR'],
       aujourdhui: ['J-0', 'AUJOURD.'], depasse: ['+' + c.detention_days, 'DÉTENTION'],
-      rendu_ok: ['✓', 'RENDU'], rendu_retard: ['+' + c.detention_days, 'RENDU'], annule: ['—', 'ANNULÉ']
+      rendu_ok: ['__check__', 'RENDU'], rendu_retard: ['+' + c.detention_days, 'RENDU'], annule: ['—', 'ANNULÉ']
     }[c.level] || ['?', ''];
-    return `<div class="count ${c.level}"><b>${esc(b)}</b><span>${sp}</span></div>`;
+    return `<div class="count ${c.level}"><b>${b === '__check__' ? I.check : esc(b)}</b><span>${sp}</span></div>`;
   }
 
   const S = { user: null, refs: null, sheets: [], today: null, open: null, editRow: null, owner: 0, size: '40', truck: '', driverId: null, driverName: '', driverTouched: false, sub: null, tab: 'today',
@@ -1515,11 +1515,11 @@
       bientot: [c.days_left, `jour${c.days_left > 1 ? 's' : ''} restant${c.days_left > 1 ? 's' : ''} : organisez le retour`],
       aujourdhui: ['0', 'dernier jour gratuit : rendre AUJOURD\'HUI'],
       depasse: ['+' + c.detention_days, `jour${c.detention_days > 1 ? 's' : ''} de détention${c.est_cost ? ' ≈ ' + fcfa(c.est_cost) + ' FCFA' : ''}`],
-      rendu_ok: ['✓', `rendu le ${dFr(c.returned_at)}, dans la franchise`],
+      rendu_ok: ['__check__', `rendu le ${dFr(c.returned_at)}, dans la franchise`],
       rendu_retard: ['+' + c.detention_days, `rendu le ${dFr(c.returned_at)} avec retard`],
       annule: ['—', 'sortie annulée par le bureau']
     }[c.level];
-    $('b-hero').innerHTML = `<div class="big-count ${c.level}"><b>${esc(big[0])}</b><span>${esc(big[1])}</span></div>`;
+    $('b-hero').innerHTML = `<div class="big-count ${c.level}"><b>${big[0] === '__check__' ? I.check.replace('class="ico"', 'class="ico" style="width:44px;height:44px;stroke-width:3"') : esc(big[0])}</b><span>${esc(big[1])}</span></div>`;
     const done = k => !!c[{ en_route: 'exit_date', chez_client: 'delivered_at', decharge: 'unloaded_at', vide_retour: 'empty_at', restitue: 'returned_at' }[k]];
     const order = ['en_route', 'chez_client', 'decharge', 'vide_retour', 'restitue'];
     const lbl = { en_route: 'Sorti du port', chez_client: 'Chez le client', decharge: 'Déchargé', vide_retour: 'Vide en retour', restitue: 'Vide restitué (EIR)' };

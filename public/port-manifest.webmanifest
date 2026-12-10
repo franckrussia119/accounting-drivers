@@ -4,7 +4,7 @@
   "short_name": "YMT Port",
   "description": "Saisie des sorties de camions au port par l'agent YM-TRANSIT",
   "start_url": "/port?source=pwa",
-  "scope": "/",
+  "scope": "/port",
   "display": "standalone",
   "display_override": ["standalone"],
   "orientation": "portrait",

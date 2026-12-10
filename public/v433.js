@@ -55,7 +55,7 @@
   function countLabel(c) {
     return {
       ok: `J-${c.days_left}`, bientot: `J-${c.days_left}`, aujourdhui: 'Dernier jour',
-      depasse: `+${plural(c.detention_days, 'jour')}`, rendu_ok: 'Rendu ✓', rendu_retard: `Rendu +${c.detention_days} j`, annule: 'Annulé'
+      depasse: `+${plural(c.detention_days, 'jour')}`, rendu_ok: 'Rendu à temps', rendu_retard: `Rendu +${c.detention_days} j`, annule: 'Annulé'
     }[c.level] || '—';
   }
   function bigLabel(c) {
@@ -64,7 +64,7 @@
       bientot: [c.days_left, `${c.days_left > 1 ? 'JOURS' : 'JOUR'} RESTANT${c.days_left > 1 ? 'S' : ''}`],
       aujourdhui: ['J-0', 'RENDRE AUJOURD\'HUI'],
       depasse: ['+' + c.detention_days, 'JOURS DE DÉTENTION'],
-      rendu_ok: ['✓', 'RENDU À TEMPS'],
+      rendu_ok: ['__check__', 'RENDU À TEMPS'],
       rendu_retard: ['+' + c.detention_days, 'RENDU EN RETARD'],
       annule: ['—', 'SORTIE ANNULÉE']
     }[c.level] || ['?', ''];
@@ -101,7 +101,7 @@
         <p>Le compteur démarre dès que l'agent au port enregistre la sortie. Le vide doit revenir au dépôt avant la fin de la franchise, avec l'EIR comme preuve.</p></div>
         <div class="v4-actions">
           <div class="v4-seg" id="det-tabs"><button data-t="suivi">Suivi</button><button data-t="rapport">Rapport</button></div>
-          ${canWrite() ? '<a class="btn btn-secondary btn-sm" href="/suivi" target="_blank" rel="noopener" title="Appli du superadmin : liens chauffeurs, rapports WhatsApp, retards">Appli Suivi (téléphone)</a><button class="btn btn-secondary btn-sm" id="det-settings">Compagnies et franchises</button>' : ''}
+          ${canWrite() ? '<a class="btn btn-secondary btn-sm" href="/suivi" target="_blank" rel="noopener" title="Appli du superadmin : liens chauffeurs, rapports WhatsApp, retards" style="display:inline-flex;align-items:center;gap:.45rem"><img src="/icons/suivi-32.png" alt="" width="18" height="18" style="border-radius:4px">Appli Suivi</a><button class="btn btn-secondary btn-sm" id="det-settings">Compagnies et franchises</button>' : ''}
         </div></div>
       <div class="data-card" id="det-body"></div>`;
     root.querySelectorAll('#det-tabs button').forEach(b => {
@@ -313,7 +313,7 @@
       const lines = (D.meta && D.meta.lines) || [];
       m.querySelector('#det-detail').innerHTML = `
         <div class="det-hero">
-          <div class="det-big ${c.level}"><b>${esc(bigN)}</b><span>${esc(bigL)}</span></div>
+          <div class="det-big ${c.level}"><b>${bigN === '__check__' ? '<svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-label="Rendu"><polyline points="20 6 9 17 4 12"/></svg>' : esc(bigN)}</b><span>${esc(bigL)}</span></div>
           <div><h4>${esc(c.container_number)}${c.container_size ? ` <span class="det-tag">${esc(c.container_size)}'</span>` : ''}${c.line_name ? `<span class="det-tag">${esc(c.line_name)}</span>` : ''}</h4>
             <p>${esc(c.client_name || 'Client ?')}${c.destination ? ' → ' + esc(c.destination) : ''} · ${esc([c.truck_code, c.driver_name].filter(Boolean).join(' · ') || '—')}</p>
             <p>${c.status === 'restitue' ? `Rendu le <b>${esc(dFr(c.returned_at))}</b>${c.detention_days ? `, <b>${plural(c.detention_days, 'jour')} après la franchise</b>${c.est_cost ? ' (≈ ' + money(c.est_cost) + ')' : ''}` : ', dans la franchise'}.`

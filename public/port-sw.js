@@ -2,7 +2,7 @@
    - Garde l'appli /port disponible sans réseau (les données passent toujours par le réseau)
    - Reçoit les notifications push et ouvre le bon écran au toucher */
 const CACHE = 'ymt-port-v4.35';
-const SHELL = ['/port', '/suivi', '/suivi-manifest.webmanifest', '/port-print.js', '/port-manifest.webmanifest', '/icons/port-192.png', '/icons/port-512.png', '/icons/badge-72.png'];
+const SHELL = ['/port', '/suivi', '/suivi-manifest.webmanifest', '/icons/suivi-192.png', '/port-print.js', '/port-manifest.webmanifest', '/icons/port-192.png', '/icons/port-512.png', '/icons/badge-72.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting()));

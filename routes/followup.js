@@ -122,18 +122,20 @@ function linkFor(c, kind) {
 }
 function driverPhone(id) { return id ? waPhone(db.prepare('SELECT phone FROM drivers WHERE id = ?').get(id)?.phone) : null; }
 
+// Retire les emojis des anciens messages (v4.35 initiale) : uniquement du texte et des icônes vectorielles
+const noEmoji = t => String(t || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{23E9}-\u{23FA}\u{2B50}\u{FE0F}]\s*/gu, '');
 function itemView(it) {
   const c = getContainer(it.container_id);
   if (!c) return null;
   const headline = {
-    depart: '🆕 *Sortie du port*',
-    cp_dechargement: '⏰ *Devrait être déchargé*',
-    cp_retour: '⏰ *Le vide devrait être restitué*',
-    retard: '⚠️ *Retard*'
+    depart: '*SORTIE DU PORT*',
+    cp_dechargement: '*CONTRÔLE : DEVRAIT ÊTRE DÉCHARGÉ*',
+    cp_retour: '*CONTRÔLE : LE VIDE DEVRAIT ÊTRE RESTITUÉ*',
+    retard: '*RETARD*'
   }[it.kind];
   let delay = null;
   if (it.kind === 'retard') delay = db.prepare('SELECT * FROM container_delays WHERE container_id = ? AND stage = ?').get(c.id, it.ref);
-  const group = it.kind === 'event' ? it.detail : report(c, headline, delay ? [`Étape en retard : ${STAGES[delay.stage]} (attendue le ${fmtTs(delay.due_ts)})`, delay.reason_code ? `Motif : ${REASONS[delay.reason_code]}${delay.note ? ' — ' + delay.note : ''}` : null].filter(Boolean) : []);
+  const group = it.kind === 'event' ? noEmoji(it.detail) : report(c, headline, delay ? [`Étape en retard : ${STAGES[delay.stage]} (attendue le ${fmtTs(delay.due_ts)})`, delay.reason_code ? `Motif : ${REASONS[delay.reason_code]}${delay.note ? ' — ' + delay.note : ''}` : null].filter(Boolean) : []);
   let drv = null;
   if (it.driver_msg && !['restitue', 'annule'].includes(c.status)) {
     const { leg, link } = linkFor(c, it.kind);
@@ -142,7 +144,7 @@ function itemView(it) {
     drv = { leg, name, phone: driverPhone(id), link_path: linkPath(link), text: link ? driverText(c, it.kind, name) : null, needs_return_driver: leg === 'retour' && !c.return_driver_id };
   }
   return {
-    id: it.id, kind: it.kind, ref: it.ref, title: it.title, created_at: it.created_at,
+    id: it.id, kind: it.kind, ref: it.ref, title: noEmoji(it.title), created_at: it.created_at,
     sent_driver_at: it.sent_driver_at, sent_group_at: it.sent_group_at, done_at: it.done_at,
     container: { id: c.id, number: c.container_number, client: c.client_name, town: c.client_town, truck: c.truck_code, driver: c.driver_name, driver_id: c.driver_id, status: c.status, status_label: c.status_label, level: c.level, return_driver_id: c.return_driver_id, return_driver: c.return_driver_name },
     group_text: group,
@@ -252,7 +254,7 @@ followupRouter.get('/containers/:id', (req, res) => {
     links: ['aller', 'retour'].map(leg => { const l = activeLink(c.id, leg); return l ? { leg, path: linkPath(l), driver: l.driver_name, last_seen: l.last_seen_at } : null; }).filter(Boolean),
     driver_phone: driverPhone(c.driver_id), return_driver_phone: driverPhone(c.return_driver_id),
     driver_text: driverText(c, c.unloaded_ts ? 'cp_retour' : 'depart', c.unloaded_ts && c.return_driver_name ? c.return_driver_name : c.driver_name),
-    group_text: report(c, `📍 *${c.status_label}*`),
+    group_text: report(c, `*POINT : ${c.status_label.toUpperCase()}*`),
     events: db.prepare('SELECT * FROM container_events WHERE container_id = ? ORDER BY id DESC LIMIT 40').all(c.id)
   });
 });

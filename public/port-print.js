@@ -16,7 +16,7 @@
     const t = sheet.totals || {};
     const ymt = rows.filter(r => !r.is_external).length;
     const ext = rows.length - ymt;
-    const box = on => `<span class="cb${on ? ' on' : ''}">${on ? '✓' : ''}</span>`;
+    const box = on => `<span class="cb${on ? ' on' : ''}">${on ? '<svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : ''}</span>`;
     const minRows = Math.max(rows.length, 12);
     let body = '';
     for (let i = 0; i < minRows; i++) {

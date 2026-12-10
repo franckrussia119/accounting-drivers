@@ -33,7 +33,7 @@
   .dots div.on { background: var(--green); }
   .dots-l { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-weight: 700; }
   .big { width: 100%; border: 0; border-radius: 22px; color: #fff; padding: 26px 18px; margin-top: 18px; display: grid; justify-items: center; gap: 8px; font-size: 24px; font-weight: 900; letter-spacing: .3px; text-transform: uppercase; box-shadow: 0 10px 24px rgba(15,31,58,.18); cursor: pointer; }
-  .big .e { font-size: 54px; line-height: 1; }
+  .big .e { line-height: 0; }
   .big small { font-size: 15px; font-weight: 650; text-transform: none; opacity: .92; letter-spacing: 0; }
   .big:active { transform: scale(.98); }
   .big:disabled { opacity: .45; }
@@ -41,15 +41,15 @@
   .b-en_livraison { background: var(--s1); } .b-chez_client { background: var(--s2); } .b-decharge { background: var(--s3); } .b-vide_retour { background: var(--s4); } .b-restitue { background: var(--s5); }
   .photos { display: grid; gap: 12px; margin-top: 18px; }
   .photo { width: 100%; display: grid; grid-template-columns: 56px 1fr 34px; align-items: center; gap: 12px; text-align: left; padding: 16px; border-radius: 18px; border: 2px dashed #b7c1d1; background: #fff; font-size: 18px; font-weight: 800; color: var(--ink); cursor: pointer; }
-  .photo .n { width: 56px; height: 56px; border-radius: 14px; display: grid; place-items: center; background: var(--bg); font-size: 28px; }
+  .photo .n { width: 56px; height: 56px; border-radius: 14px; display: grid; place-items: center; background: var(--bg); color: var(--navy); }
   .photo small { display: block; font-size: 14px; color: var(--muted); font-weight: 600; margin-top: 2px; }
-  .photo .ok { font-size: 26px; }
+  .photo .ok { color: var(--muted); line-height: 0; }
   .photo.done { border-style: solid; border-color: var(--green); background: #eef8f2; }
   .photo.done .n { background: var(--green); color: #fff; }
   .link { display: block; margin: 18px auto 0; background: none; border: 0; color: var(--muted); font-size: 16px; font-weight: 700; text-decoration: underline; padding: 10px; cursor: pointer; }
-  .side { display: flex; gap: 10px; align-items: center; margin-top: 14px; padding: 14px; border-radius: 14px; background: #fff; border: 1px solid var(--line); font-size: 16px; font-weight: 700; width: 100%; text-align: left; color: var(--ink); cursor: pointer; }
+  .side svg { flex: none; } .side { display: flex; gap: 10px; align-items: center; margin-top: 14px; padding: 14px; border-radius: 14px; background: #fff; border: 1px solid var(--line); font-size: 16px; font-weight: 700; width: 100%; text-align: left; color: var(--ink); cursor: pointer; }
   .msg { text-align: center; padding: 34px 12px; }
-  .msg .e { font-size: 70px; }
+  .msg .e { line-height: 0; }
   .msg h2 { margin: 10px 0 6px; font-size: 24px; }
   .msg p { margin: 0; color: var(--muted); font-size: 17px; line-height: 1.45; }
   .note { margin-top: 14px; padding: 12px 14px; border-radius: 12px; font-size: 15px; font-weight: 650; line-height: 1.4; }
@@ -60,7 +60,7 @@
   .history b { color: var(--ink); }
   #ok { position: fixed; inset: 0; background: rgba(31,138,76,.96); color: #fff; display: none; place-items: center; text-align: center; z-index: 10; }
   #ok.show { display: grid; animation: pop .25s ease-out; }
-  #ok .e { font-size: 120px; line-height: 1; }
+  #ok .e { line-height: 0; }
   #ok h2 { font-size: 30px; margin: 12px 0 0; }
   @keyframes pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { #ok.show { animation: none; } .big:active { transform: none; } }
@@ -73,7 +73,7 @@
   <h1 id="hello">Bonjour</h1>
 </header>
 <main id="main"><div class="card msg"><p>Chargement…</p></div></main>
-<div id="ok" role="status" aria-live="assertive"><div><div class="e">✓</div><h2 id="ok-t">C'est noté</h2></div></div>
+<div id="ok" role="status" aria-live="assertive"><div><div class="e"><svg viewBox="0 0 24 24" width="120" height="120" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></div><h2 id="ok-t">C'est noté</h2></div></div>
 <input type="file" accept="image/*" capture="environment" id="cam" class="hidden">
 
 <script>
@@ -81,16 +81,31 @@
   const token = location.pathname.split('/').filter(Boolean).pop();
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const sv = (d, w = 24) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const IC = {
+    truck: d => sv('<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>', d),
+    factory: d => sv('<path d="M2 20h20"/><path d="M4 20V9l6 4V9l6 4V4h4v16"/><path d="M8 17h1M13 17h1M18 17h1"/>', d),
+    box: d => sv('<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>', d),
+    back: d => sv('<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>', d),
+    done: d => sv('<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>', d),
+    check: d => sv('<polyline points="20 6 9 17 4 12"/>', d),
+    file: d => sv('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>', d),
+    receipt: d => sv('<path d="M4 2v20l3-2 3 2 2-2 2 2 3-2 3 2V2l-3 2-3-2-2 2-2-2-3 2z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="14" y2="13"/>', d),
+    camera: d => sv('<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>', d),
+    info: d => sv('<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>', d),
+    link: d => sv('<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>', d),
+    wifiOff: d => sv('<line x1="1" y1="1" x2="23" y2="23"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.58 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/>', d)
+  };
   const ORDER = ['en_livraison', 'chez_client', 'decharge', 'vide_retour', 'restitue'];
   const BTN = {
-    en_livraison: { e: '🚛', t: 'Je pars livrer', s: 'Appuyez quand vous quittez le port' },
-    chez_client: { e: '🏭', t: 'Je suis chez le client', s: 'Appuyez dès que vous arrivez' },
-    decharge: { e: '📦', t: 'Conteneur déchargé', s: 'Appuyez quand le déchargement est fini' },
-    vide_retour: { e: '🔄', t: 'Je ramène le vide', s: 'Appuyez quand vous partez vers le dépôt' },
-    restitue: { e: '✅', t: 'Vide rendu', s: '' }
+    en_livraison: { e: IC.truck(56), t: 'Je pars livrer', s: 'Appuyez quand vous quittez le port' },
+    chez_client: { e: IC.factory(56), t: 'Je suis chez le client', s: 'Appuyez dès que vous arrivez' },
+    decharge: { e: IC.box(56), t: 'Conteneur déchargé', s: 'Appuyez quand le déchargement est fini' },
+    vide_retour: { e: IC.back(56), t: 'Je ramène le vide', s: 'Appuyez quand vous partez vers le dépôt' },
+    restitue: { e: IC.done(56), t: 'Vide rendu', s: '' }
   };
   const SHORT = ['Départ', 'Client', 'Déchargé', 'Retour', 'Rendu'];
-  const DOC_ICON = { eir_plein: '📄', eir_vide: '📄', bon_livraison: '🧾' };
+  const DOC_ICON = { eir_plein: IC.file(28), eir_vide: IC.file(28), bon_livraison: IC.receipt(28) };
   let V = null, busy = false, pendingDoc = null;
   const PKEY = 'ymt-c-pending-' + token;
 
@@ -120,20 +135,20 @@
     let action = '';
     const pend = readPending();
     if (v.finished) {
-      action = `<div class="msg"><div class="e">${v.status === 'restitue' ? '🎉' : 'ℹ️'}</div><h2>${v.status === 'restitue' ? 'Terminé' : 'Information'}</h2><p>${esc(v.finished)}</p></div>`;
+      action = `<div class="msg"><div class="e" style="color:${v.status === 'restitue' ? 'var(--green)' : 'var(--muted)'}">${v.status === 'restitue' ? IC.done(72) : IC.info(72)}</div><h2>${v.status === 'restitue' ? 'Terminé' : 'Information'}</h2><p>${esc(v.finished)}</p></div>`;
     } else if (v.next === 'restitue') {
       const all = Object.values(v.docs).every(Boolean);
       action = `<h2 style="margin:20px 0 0;font-size:21px">Au dépôt : prenez 3 photos</h2>
         <div class="photos">${Object.keys(v.doc_labels).map((k, i) => `<button class="photo ${v.docs[k] ? 'done' : ''}" data-doc="${k}">
-          <span class="n">${v.docs[k] ? '✓' : DOC_ICON[k]}</span><span>${i + 1}. ${esc(v.doc_labels[k].split(' — ')[0].replace(' signé', ''))}<small>${esc(v.doc_labels[k].split(' — ')[1] || 'signé par le client')}${v.docs[k] ? ' · reçue ✓' : ' · appuyez pour photographier'}</small></span>
-          <span class="ok">${v.docs[k] ? '' : '📷'}</span></button>`).join('')}</div>
-        <button class="big b-restitue" id="go" ${all ? '' : 'disabled'}><span class="e">✅</span>Vide rendu<small>${all ? 'Appuyez pour terminer' : 'Prenez d\'abord les 3 photos'}</small></button>`;
+          <span class="n">${v.docs[k] ? IC.check(30) : DOC_ICON[k]}</span><span>${i + 1}. ${esc(v.doc_labels[k].split(' — ')[0].replace(' signé', ''))}<small>${esc(v.doc_labels[k].split(' — ')[1] || 'signé par le client')}${v.docs[k] ? ' · reçue' : ' · appuyez pour photographier'}</small></span>
+          <span class="ok">${v.docs[k] ? '' : IC.camera(28)}</span></button>`).join('')}</div>
+        <button class="big b-restitue" id="go" ${all ? '' : 'disabled'}><span class="e">${IC.done(56)}</span>Vide rendu<small>${all ? 'Appuyez pour terminer' : 'Prenez d\'abord les 3 photos'}</small></button>`;
     } else if (v.next) {
       const b = BTN[v.next];
       action = `<button class="big b-${v.next}" id="go"><span class="e">${b.e}</span>${b.t}<small>${b.s}</small></button>`;
-      if (!v.docs.eir_plein && ['en_livraison', 'chez_client'].includes(v.next)) action += `<button class="side" data-doc="eir_plein">📄 Photographier l'EIR plein maintenant <span style="margin-left:auto;color:var(--muted)">facultatif</span></button>`;
+      if (!v.docs.eir_plein && ['en_livraison', 'chez_client'].includes(v.next)) action += `<button class="side" data-doc="eir_plein">${IC.camera(22)} Photographier l'EIR plein maintenant <span style="margin-left:auto;color:var(--muted)">facultatif</span></button>`;
     }
-    const hist = v.done.length ? `<div class="history">${v.done.map(d => `<div><span>${esc(d.label)}</span><b>${esc(d.at || '✓')}</b></div>`).join('')}</div>` : '';
+    const hist = v.done.length ? `<div class="history">${v.done.map(d => `<div><span>${esc(d.label)}</span><b>${d.at ? esc(d.at) : IC.check(16)}</b></div>`).join('')}</div>` : '';
     $('main').innerHTML = `<div class="card">${info}${err ? `<div class="note err">${esc(err)}</div>` : ''}${pend ? `<div class="note warn">Pas de réseau : « ${esc(BTN[pend].t)} » sera envoyé dès que le réseau revient. Gardez cette page ouverte.</div>` : ''}${action}
       ${v.undo ? `<button class="link" id="undo">Je me suis trompé (annuler « ${esc(v.undo.label)} »)</button>` : ''}${hist}</div>`;
     const go = $('go');
@@ -195,7 +210,7 @@
 
   async function load() {
     try { V = await api('GET', `/api/c/${token}`); render(); retryPending(); }
-    catch (e) { $('main').innerHTML = `<div class="card msg"><div class="e">${e.status ? '🔗' : '📶'}</div><h2>${e.status ? 'Lien non valable' : 'Pas de réseau'}</h2><p>${esc(e.status ? e.message : 'Vérifiez votre connexion puis rouvrez le lien.')}</p></div>`; }
+    catch (e) { $('main').innerHTML = `<div class="card msg"><div class="e" style="color:var(--muted)">${e.status ? IC.link(64) : IC.wifiOff(64)}</div><h2>${e.status ? 'Lien non valable' : 'Pas de réseau'}</h2><p>${esc(e.status ? e.message : 'Vérifiez votre connexion puis rouvrez le lien.')}</p></div>`; }
   }
   window.addEventListener('online', retryPending);
   setInterval(retryPending, 20000);

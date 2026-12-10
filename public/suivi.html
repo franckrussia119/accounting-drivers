@@ -8,8 +8,9 @@
 <meta name="apple-mobile-web-app-title" content="YMT Suivi">
 <title>YMT Suivi</title>
 <link rel="manifest" href="/suivi-manifest.webmanifest">
-<link rel="icon" href="/icons/port-192.png">
-<link rel="apple-touch-icon" href="/icons/port-192.png">
+<link rel="icon" href="/icons/suivi.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/suivi-32.png">
+<link rel="apple-touch-icon" href="/icons/suivi-192.png">
 <style>
   :root {
     --navy: #0f1f3a; --navy-2: #1b2f52; --ink: #13233f; --muted: #5b6b85; --line: #dde3ec; --bg: #eef1f6; --card: #fff;
@@ -26,14 +27,14 @@
   header h1 { margin: 0; font-size: 19px; }
   header small { color: #a9b8d0; font-size: 13px; }
   .grow { flex: 1; min-width: 0; }
-  .pill { border: 0; border-radius: 999px; padding: 7px 11px; font-size: 13px; font-weight: 750; background: rgba(255,255,255,.1); color: #fff; }
+  .pill svg { vertical-align: -2px; } .pill { border: 0; border-radius: 999px; padding: 7px 11px; font-size: 13px; font-weight: 750; background: rgba(255,255,255,.1); color: #fff; }
   .pill.off { background: var(--amber); color: var(--navy); }
   main { padding: 14px 14px calc(96px + env(safe-area-inset-bottom)); }
   .tabbar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, 1fr); padding-bottom: env(safe-area-inset-bottom); z-index: 6; }
   .tabbar button { border: 0; background: none; padding: 9px 4px 10px; display: grid; justify-items: center; gap: 3px; font-size: 12px; font-weight: 750; color: var(--muted); position: relative; cursor: pointer; }
   .tabbar button.on { color: var(--navy); }
   .tabbar button.on::before { content: ""; position: absolute; top: 0; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: var(--amber); }
-  .tabbar .ico { font-size: 21px; line-height: 1; }
+  .tabbar .ico { line-height: 0; }
   .tabbar .cnt { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--red); color: #fff; font-size: 11px; display: grid; place-items: center; border: 2px solid #fff; }
   h2.sec { font-size: 15px; margin: 18px 4px 10px; color: var(--muted); font-weight: 800; }
   .item, .card { background: var(--card); border-radius: 16px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(15,31,58,.05); border: 1px solid var(--line); }
@@ -51,7 +52,7 @@
   .pre.open { max-height: none; }
   .pre:not(.open)::after { content: "Voir tout"; position: absolute; right: 0; bottom: 0; left: 0; padding: 18px 12px 6px; text-align: right; font-size: 12.5px; font-weight: 800; color: var(--navy); background: linear-gradient(transparent, #f6f8fb 60%); }
   .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-  .btn { border: 0; border-radius: 12px; padding: 12px 10px; font-weight: 800; font-size: 14.5px; display: flex; align-items: center; justify-content: center; gap: 7px; cursor: pointer; min-height: 48px; text-align: center; line-height: 1.2; }
+  .btn svg { flex: none; } .btn { border: 0; border-radius: 12px; padding: 12px 10px; font-weight: 800; font-size: 14.5px; display: flex; align-items: center; justify-content: center; gap: 7px; cursor: pointer; min-height: 48px; text-align: center; line-height: 1.2; }
   .btn:disabled { opacity: .5; }
   .btn:focus-visible, .tabbar button:focus-visible, .rsn button:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
   .b-wa { background: var(--wa); color: #fff; }
@@ -73,7 +74,7 @@
   .box.amber { background: var(--amber-soft); color: #8a5200; } .box.green { background: var(--green-soft); color: var(--green); } .box.red { background: var(--red-soft); color: var(--red); }
   .empty { text-align: center; padding: 50px 20px; color: var(--muted); }
   .empty b { display: block; color: var(--ink); font-size: 18px; margin: 10px 0 4px; }
-  .empty .e { font-size: 46px; }
+  .empty .e { line-height: 0; }
   .ctn-card { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; cursor: pointer; width: 100%; text-align: left; }
   .ctn-card .n { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 800; font-size: 16px; }
   .ctn-card .m { grid-column: 1 / -1; color: var(--muted); font-size: 14px; }
@@ -131,15 +132,16 @@
 
 <div id="v-app" class="hidden">
   <header><div class="wrap">
-    <div class="hrow"><div class="brand">YM</div><div class="grow"><h1>Suivi chauffeurs</h1><small id="h-sub"></small></div><button class="pill off" id="notif">🔔 Activer</button></div>
+    <div class="hrow"><div class="brand">YM</div><div class="grow"><h1>Suivi chauffeurs</h1><small id="h-sub"></small></div><button class="pill off" id="notif">Activer</button></div>
     <div class="stat" id="h-stat"></div>
   </div></header>
+  <div class="wrap" id="install" style="padding:12px 14px 0" hidden></div>
   <main class="wrap" id="main"></main>
   <nav class="tabbar" aria-label="Navigation">
-    <button data-tab="todo" class="on"><span class="ico">📥</span>À faire<i class="cnt hidden" id="c-todo"></i></button>
-    <button data-tab="ctn"><span class="ico">🚛</span>Conteneurs</button>
-    <button data-tab="delays"><span class="ico">⚠️</span>Retards<i class="cnt hidden" id="c-delays"></i></button>
-    <button data-tab="settings"><span class="ico">⚙️</span>Réglages</button>
+    <button data-tab="todo" class="on"><span class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></span>À faire<i class="cnt hidden" id="c-todo"></i></button>
+    <button data-tab="ctn"><span class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></span>Conteneurs</button>
+    <button data-tab="delays"><span class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>Retards<i class="cnt hidden" id="c-delays"></i></button>
+    <button data-tab="settings"><span class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>Réglages</button>
   </nav>
 </div>
 
@@ -156,6 +158,19 @@
   const wa = s => esc(s).replace(/\*([^*\n]+)\*/g, '<b>$1</b>');
   const fcfa = n => Math.round(+n || 0).toLocaleString('fr-FR');
   const digits = v => String(v || '').replace(/[^\d]/g, '');
+  const sv = (d, w = 18) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const IC = {
+    check: w => sv('<polyline points="20 6 9 17 4 12"/>', w),
+    send: w => sv('<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>', w),
+    users: w => sv('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>', w),
+    bell: w => sv('<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>', w),
+    bellOff: w => sv('<path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="1" y1="1" x2="23" y2="23"/>', w),
+    done: w => sv('<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>', w),
+    truck: w => sv('<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>', w),
+    plus: w => sv('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>', w),
+    download: w => sv('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>', w),
+    share: w => sv('<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/>', w)
+  };
   const S = { tab: 'todo', meta: null, inbox: null, ctnScope: 'open', highlight: null, detail: null };
 
   async function api(method, url, body, form) {
@@ -200,6 +215,7 @@
     if (qp.get('item')) S.highlight = +qp.get('item');
     await refresh();
     paintNotif();
+    paintInstall();
     if (qp.get('ctn')) openDetail(+qp.get('ctn'));
     history.replaceState(null, '', '/suivi');
   }
@@ -227,7 +243,7 @@
   const KIND = { depart: ['Nouvelle sortie', ''], cp_dechargement: ['Contrôle : déchargement', 'amber'], cp_retour: ['Contrôle : retour du vide', 'amber'], event: ['Le chauffeur a confirmé', 'green'], retard: ['Retard : motif à saisir', 'red'] };
   function renderTodo() {
     const items = (S.inbox && S.inbox.items) || [];
-    if (!items.length) { $('main').innerHTML = `<div class="empty"><div class="e">✅</div><b>Tout est envoyé</b>Vous serez prévenu à la prochaine sortie, au prochain contrôle ou à la prochaine confirmation d'un chauffeur.</div>`; return; }
+    if (!items.length) { $('main').innerHTML = `<div class="empty"><div class="e" style="color:var(--green)">${IC.done(52)}</div><b>Tout est envoyé</b>Vous serez prévenu à la prochaine sortie, au prochain contrôle ou à la prochaine confirmation d'un chauffeur.</div>`; return; }
     $('main').innerHTML = items.map(itemHtml).join('');
     items.forEach(wireItem);
     if (S.highlight) { const el = document.querySelector(`[data-item="${S.highlight}"]`); if (el) { el.classList.add('hl'); el.scrollIntoView({ block: 'center' }); } S.highlight = null; }
@@ -239,7 +255,7 @@
     let extra = '';
     if (it.kind === 'retard' && it.delay) {
       extra += `<div class="box red">Étape en retard : <b>${esc(it.delay.stage_label)}</b> · attendue le ${esc(it.delay.due)} · ${esc(it.delay.driver || '')}</div>
-        <div class="field"><label>Motif du retard ${it.delay.reason_code ? '✓' : '(obligatoire)'}</label><div class="rsn" data-rsn="${it.id}">${Object.entries(reasons).map(([k, v]) => `<button type="button" data-v="${k}" class="${it.delay.reason_code === k ? 'on' : ''}">${esc(v)}</button>`).join('')}</div></div>
+        <div class="field"><label>Motif du retard ${it.delay.reason_code ? '(enregistré)' : '(obligatoire)'}</label><div class="rsn" data-rsn="${it.id}">${Object.entries(reasons).map(([k, v]) => `<button type="button" data-v="${k}" class="${it.delay.reason_code === k ? 'on' : ''}">${esc(v)}</button>`).join('')}</div></div>
         <div class="field"><textarea class="in" rows="2" data-note="${it.id}" placeholder="Précision (facultatif, obligatoire pour « Autre »)">${esc(it.delay.note || '')}</textarea></div>
         <button class="btn b-amber b-full" style="width:100%;margin-top:8px" data-savereason="${it.id}">${it.delay.reason_code ? 'Modifier le motif' : 'Enregistrer le motif'}</button>`;
     }
@@ -249,8 +265,8 @@
         <div class="field" style="margin:0"><label>Frais de route (FCFA)</label><input class="in" inputmode="numeric" data-rfr="${it.id}" placeholder="0"></div></div>
         <div class="mini">Les frais de route sont enregistrés en avance sur le compte du chauffeur. Le retour n'a pas de recette.</div>`;
     }
-    const drvBtn = d && (d.text || it.kind === 'cp_retour') ? `<button class="btn b-wa ${it.sent_driver_at ? 'sent' : ''}" data-drv="${it.id}">${it.sent_driver_at ? '✓ Envoyé au chauffeur' : it.kind === 'cp_retour' ? '📲 Confier et envoyer' : `📲 Envoyer à ${esc((d.name || 'chauffeur').split(' ').pop())}`}</button>` : '';
-    const grpBtn = `<button class="btn b-group ${it.sent_group_at ? 'sent' : ''}" data-grp="${it.id}">${it.sent_group_at ? '✓ Partagé au groupe' : '👥 Partager au groupe'}</button>`;
+    const drvBtn = d && (d.text || it.kind === 'cp_retour') ? `<button class="btn b-wa ${it.sent_driver_at ? 'sent' : ''}" data-drv="${it.id}">${it.sent_driver_at ? IC.check() + ' Envoyé au chauffeur' : it.kind === 'cp_retour' ? IC.send() + ' Confier et envoyer' : `${IC.send()} Envoyer à ${esc((d.name || 'chauffeur').split(' ').pop())}`}</button>` : '';
+    const grpBtn = `<button class="btn b-group ${it.sent_group_at ? 'sent' : ''}" data-grp="${it.id}">${it.sent_group_at ? IC.check() + ' Partagé au groupe' : IC.users() + ' Partager au groupe'}</button>`;
     return `<article class="item k-${it.kind}" data-item="${it.id}">
       <div class="it-h"><span class="chip ${kc}">${kl}</span><time>${ago(it.created_at)}</time></div>
       <h3>${esc(it.title)}</h3>
@@ -300,7 +316,7 @@
     $('main').querySelectorAll('.seg button').forEach(b => b.onclick = () => { S.ctnScope = b.dataset.s; renderCtn(); });
     try {
       const list = await api('GET', `/api/followup/containers?scope=${S.ctnScope}`);
-      if (!list.length) { $('ctn-list').innerHTML = `<div class="empty"><div class="e">🚛</div><b>Aucun conteneur ${S.ctnScope === 'open' ? 'en cours' : 'terminé'}</b>Les conteneurs apparaissent dès que l'agent au port enregistre une sortie.</div>`; return; }
+      if (!list.length) { $('ctn-list').innerHTML = `<div class="empty"><div class="e" style="color:var(--muted)">${IC.truck(52)}</div><b>Aucun conteneur ${S.ctnScope === 'open' ? 'en cours' : 'terminé'}</b>Les conteneurs apparaissent dès que l'agent au port enregistre une sortie.</div>`; return; }
       $('ctn-list').innerHTML = list.map(c => `<button class="card ctn-card" data-id="${c.id}">
         <span class="n">${esc(c.number)}${c.size ? ` <small style="font-family:system-ui;color:var(--muted)">${esc(c.size)}'</small>` : ''}</span>
         <span>${c.status === 'restitue' ? '<span class="chip green">Rendu</span>' : c.late ? '<span class="chip red">En retard</span>' : `<span class="chip">${esc(c.status_label)}</span>`}</span>
@@ -337,11 +353,11 @@
       <div class="card"><ul class="tl">${c.timeline.map(t => `<li class="${t.at ? 'done' : ''}">${esc(t.label)}<b>${esc(t.at || '')}</b></li>`).join('')}</ul>
         ${open ? `<div class="mini" style="margin-top:8px">Attendu : déchargé ${esc(c.dues.dechargement)} · vide rendu ${esc(c.dues.restitution)}</div>` : ''}</div>
       <h2 class="sec">Documents</h2>
-      <div class="docs">${Object.entries(c.docs).map(([k, d]) => `<button class="doc ${d.url ? 'has' : ''}" data-doc="${k}" ${d.url ? `data-url="${esc(d.url)}"` : ''}>${d.url && !/\.pdf$/i.test(d.url) ? `<img src="${esc(d.url)}" alt="">` : ''}<span>${d.url ? '✓ ' : '+ '}${esc(d.label.replace('Interchange (EIR) — ', 'EIR ').replace(' signé', ''))}</span></button>`).join('')}</div>
+      <div class="docs">${Object.entries(c.docs).map(([k, d]) => `<button class="doc ${d.url ? 'has' : ''}" data-doc="${k}" ${d.url ? `data-url="${esc(d.url)}"` : ''}>${d.url && !/\.pdf$/i.test(d.url) ? `<img src="${esc(d.url)}" alt="">` : ''}<span>${d.url ? IC.check(13) + ' ' : IC.plus(13) + ' '}${esc(d.label.replace('Interchange (EIR) — ', 'EIR ').replace(' signé', ''))}</span></button>`).join('')}</div>
       ${c.delays.length ? `<h2 class="sec">Retards</h2>${c.delays.map(x => `<div class="card"><b>${esc(x.stage_label)}</b> · ${esc(x.driver_name || '')}<div class="mini">Attendu le ${esc(x.due)}</div>${x.reason_label ? `<div class="box green">Motif : ${esc(x.reason_label)}${x.note ? ' — ' + esc(x.note) : ''}</div>` : '<div class="box red">Motif à saisir (onglet Retards)</div>'}</div>`).join('')}` : ''}
       ${open ? `<h2 class="sec">Actions</h2><div class="card" style="display:grid;gap:8px">
-        ${legLink ? `<button class="btn b-wa" id="a-link">📲 Renvoyer le lien à ${esc((legLink.driver || 'chauffeur').split(' ').pop())}</button>` : ''}
-        <button class="btn b-group" id="a-grp">👥 Partager l'état au groupe</button>
+        ${legLink ? `<button class="btn b-wa" id="a-link">${IC.send()} Renvoyer le lien à ${esc((legLink.driver || 'chauffeur').split(' ').pop())}</button>` : ''}
+        <button class="btn b-group" id="a-grp">${IC.users()} Partager l'état au groupe</button>
         <div class="row2"><select class="in" id="a-step">${['en_livraison', 'chez_client', 'decharge', 'vide_retour', 'restitue'].filter(k => !c.timeline.find(t => t.step === k).at).map(k => `<option value="${k}">${esc(S.meta.steps[k])}</option>`).join('')}</select>
         <button class="btn b-ghost" id="a-stepgo">Confirmer pour le chauffeur</button></div>
         <div class="mini">Si le chauffeur vous appelle ou envoie un vocal : confirmez l'étape ici (« saisi par le bureau »). Pour « Vide rendu », ajoutez d'abord les 3 photos ci-dessus.</div>
@@ -408,7 +424,6 @@
     const m = S.meta, st = m.settings;
     const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     $('main').innerHTML = `
-      ${installed ? '' : `<div class="card"><b>Installer l'application</b><div class="mini" style="font-size:14px">Android (Chrome) : menu ⋮ → <b>Installer l'application</b> ou <b>Ajouter à l'écran d'accueil</b>. iPhone (Safari) : bouton Partager → <b>Sur l'écran d'accueil</b>. Ouvrez-la ensuite depuis l'icône pour recevoir les notifications.</div></div>`}
       <h2 class="sec">Délais par destination (heures)</h2>
       <div class="card"><div class="mini" style="margin:0 0 8px">« Déchargé » : heures après la sortie du port. « Rendu » : heures après le déchargement. La zone est reconnue par la ville du client (ou la destination).</div>
         <table class="z"><tbody>${m.zones.map(z => `<tr data-z="${z.id}"><td><input class="in" data-k="name" value="${esc(z.name)}"><textarea class="in" data-k="keywords" rows="2" style="margin-top:5px;font-size:12.5px" ${z.is_default ? 'disabled placeholder="Toutes les autres destinations"' : ''}>${esc(z.keywords || '')}</textarea></td>
@@ -430,16 +445,40 @@
     $('s-out').onclick = async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.reload(); };
   }
 
+  // ═════════════ INSTALLATION ═════════════
+  let deferredPrompt = null;
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function paintInstall() {
+    const box = $('install');
+    if (standalone()) { box.hidden = true; return; }
+    let inner;
+    if (deferredPrompt) inner = `<div class="grow"><b>Installer l'application</b><div class="mini" style="margin:2px 0 0">Une icône sur votre écran d'accueil, et les notifications.</div></div><button class="btn b-amber" id="inst-go" style="min-height:42px;padding:9px 14px">${IC.download(17)} Installer</button>`;
+    else if (isIOS) inner = `<div class="grow"><b>Installer sur l'iPhone</b><div class="mini" style="margin:2px 0 0">Dans Safari : touchez ${IC.share(15)} <b>Partager</b>, puis <b>Sur l'écran d'accueil</b>. Ouvrez ensuite l'appli depuis l'icône.</div></div>`;
+    else inner = `<div class="grow"><b>Installer l'application</b><div class="mini" style="margin:2px 0 0">Dans Chrome : menu <b>⋮</b> (en haut à droite) → <b>Installer l'application</b> ou <b>Ajouter à l'écran d'accueil</b>.</div></div>`;
+    box.innerHTML = `<div class="card" style="display:flex;gap:12px;align-items:center;margin:0;border:1.5px solid var(--amber)">${inner}</div>`;
+    box.hidden = false;
+    if ($('inst-go')) $('inst-go').onclick = async () => {
+      deferredPrompt.prompt();
+      const r = await deferredPrompt.userChoice.catch(() => ({}));
+      deferredPrompt = null;
+      if (r.outcome === 'accepted') toast('Application installée : ouvrez-la depuis l\'icône « YMT Suivi »');
+      paintInstall();
+    };
+  }
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; paintInstall(); });
+  window.addEventListener('appinstalled', () => { deferredPrompt = null; $('install').hidden = true; toast('Application installée'); });
+
   // ═════════════ NOTIFICATIONS ═════════════
   const b64ToU8 = b64 => { const pad = '='.repeat((4 - b64.length % 4) % 4); const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...raw].map(c => c.charCodeAt(0))); };
   let swReg = null;
   async function reg() { if (!('serviceWorker' in navigator)) return null; swReg = swReg || await navigator.serviceWorker.register('/port-sw.js'); await navigator.serviceWorker.ready; return swReg; }
   async function paintNotif() {
     const b = $('notif');
-    if (!('Notification' in window) || !('PushManager' in window)) { b.textContent = '🔕 Non pris en charge'; b.disabled = true; return; }
+    if (!('Notification' in window) || !('PushManager' in window)) { b.innerHTML = IC.bellOff(15) + ' Non pris en charge'; b.disabled = true; return; }
     let on = false;
     try { const r = await reg(); on = Notification.permission === 'granted' && !!(r && await r.pushManager.getSubscription()); } catch (_) {}
-    b.textContent = on ? '🔔 Activées' : '🔔 Activer'; b.classList.toggle('off', !on); b.dataset.on = on ? '1' : '';
+    b.innerHTML = IC.bell(15) + (on ? ' Activées' : ' Activer'); b.classList.toggle('off', !on); b.dataset.on = on ? '1' : '';
   }
   $('notif').onclick = async () => {
     if ($('notif').dataset.on) { try { const r = await reg(); await api('POST', '/api/push/test').catch(() => {}); toast('Notification de test envoyée'); } catch (_) {} return; }

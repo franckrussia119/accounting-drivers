@@ -5235,10 +5235,10 @@
         'expenses-global': { name: 'Autres Dépenses — Flotte', icon: VECTORS.folder, btn: null },
         analyse: { name: '5. Analyse Rentabilité', icon: VECTORS.dashboard, btn: null },
         journal: { name: 'Journal des modifications', icon: VECTORS.folder, btn: null },
-        'subcontractors': { name: 'Sous-Traitants', icon: '🤝', btn: null },
-        'subcontractor-trips': { name: 'Voyages sous-traités', icon: '🚛', btn: null },
-        'subcontractor-dashboard': { name: 'Tableau de bord sous-traitance', icon: '📊', btn: null },
-        'subcontractor-analysis': { name: 'Analyse comparative', icon: '📈', btn: null },
+        'subcontractors': { name: 'Sous-Traitants', icon: VECTORS.user, btn: null },
+        'subcontractor-trips': { name: 'Voyages sous-traités', icon: VECTORS.truck, btn: null },
+        'subcontractor-dashboard': { name: 'Tableau de bord sous-traitance', icon: VECTORS.dashboard, btn: null },
+        'subcontractor-analysis': { name: 'Analyse comparative', icon: VECTORS.chart, btn: null },
         'port-exits': { name: 'Sorties port', icon: VECTORS.truck, btn: null },
         'assignments': { name: 'Échanges camion / chauffeur', icon: VECTORS.truck, btn: null },
         'detention': { name: 'Détention conteneurs', icon: VECTORS.truck, btn: null }
@@ -9067,7 +9067,7 @@
         </tr></thead>
         <tbody>
           ${rows.map(d => `<tr>
-            <td><strong>${d.entity_type==='truck'?'🚛':'👤'} ${d.entity_id}</strong></td>
+            <td><strong>${d.entity_type==='truck'?VECTORS.truck:VECTORS.user} ${d.entity_id}</strong></td>
             <td>${DOC_TYPE_LABELS[d.doc_type]||d.doc_type}</td>
             <td>${d.doc_name}</td>
             <td>${d.driver_name||'—'}</td>
@@ -10240,7 +10240,7 @@ async function loadSubcontractors() {
             <div style="font-size:0.75rem; color:var(--text-muted);">Marge nette</div>
           </div>
         </div>
-        ${s.phone ? `<div style="margin-top:0.75rem; font-size:0.82rem; color:var(--text-muted);">📞 ${escHtmlST(s.phone)}</div>` : ''}
+        ${s.phone ? `<div style="margin-top:0.75rem; font-size:0.82rem; color:var(--text-muted);"><svg class="svg-icon" viewBox="0 0 24 24" style="width:14px;height:14px;vertical-align:-2px"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg> ${escHtmlST(s.phone)}</div>` : ''}
         <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1rem; padding-top:0.75rem; border-top:1px solid var(--border-color);">
           <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation(); openSubcontractorModal(${s.id})">Modifier</button>
           <button class="btn btn-danger btn-sm" onclick="event.stopPropagation(); deleteSubcontractor(${s.id}, '${escHtmlST(s.name).replace(/'/g,"\\'")}')">Supprimer</button>
@@ -10410,7 +10410,7 @@ async function loadSubcontractorAnalysis() {
     el.innerHTML = `
       <!-- Bannière résultat -->
       <div style="background:linear-gradient(135deg, var(--bg-surface) 0%, var(--bg-body) 100%); border:1px solid var(--border-color); border-left:4px solid ${winnerColor}; border-radius:var(--radius-md); padding:1.25rem 1.5rem; margin-bottom:1.5rem; display:flex; align-items:center; gap:1rem;">
-        <div style="font-size:2rem;">🏆</div>
+        <div style="color:var(--primary)"><svg class="svg-icon" viewBox="0 0 24 24" style="width:32px;height:32px"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg></div>
         <div>
           <div style="font-size:0.78rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); margin-bottom:0.25rem;">Meilleure performance sur la période</div>
           <div style="font-size:1.4rem; font-weight:800; color:${winnerColor};">${winner}</div>
