@@ -272,7 +272,7 @@
       <h3>${esc(it.title)}</h3>
       <div class="pre" data-pre>${wa(it.group_text)}</div>
       ${extra}
-      ${d && !d.phone && d.text ? '<div class="mini">Numéro du chauffeur inconnu : WhatsApp vous demandera de choisir le contact. Ajoutez son numéro dans sa fiche chauffeur.</div>' : ''}
+      ${d && d.text && d.driver_id ? `<div class="mini" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${d.phone ? `WhatsApp de ${esc((d.name || '').split(' ').pop())} : <b>+${esc(d.phone)}</b>` : `<span style="color:var(--red)">Numéro de ${esc((d.name || 'chauffeur').split(' ').pop())} inconnu</span>`}<button class="btn b-ghost" style="min-height:30px;padding:4px 10px;font-size:12.5px" data-phone="${d.driver_id}" data-pname="${esc(d.name || '')}" data-pval="${esc(d.phone || '')}">${d.phone ? 'Modifier' : 'Ajouter le numéro'}</button></div>` : ''}
       <div class="acts">${drvBtn}${grpBtn}<button class="btn b-ghost" data-copy="${it.id}">Copier</button><button class="btn b-ghost" data-open="${it.container.id}">Détails</button></div>
       <button class="btn b-ghost b-full" style="width:100%;margin-top:8px;min-height:40px;font-size:13.5px" data-done="${it.id}">Terminé, retirer de la liste</button>
     </article>`;
@@ -307,7 +307,29 @@
     };
     q('[data-copy]').onclick = () => copy(it.group_text + (it.driver && it.driver.text ? '\n\n— Message au chauffeur —\n' + it.driver.text.replace('{{LIEN}}', fullLink(it.driver.link_path)) : ''));
     q('[data-open]').onclick = () => openDetail(it.container.id);
+    if (q('[data-phone]')) q('[data-phone]').onclick = e => editPhone(+e.currentTarget.dataset.phone, e.currentTarget.dataset.pname, e.currentTarget.dataset.pval);
     q('[data-done]').onclick = async () => { try { await api('POST', `/api/followup/items/${it.id}/done`); refresh(); } catch (e) { toast(e.message, true); } };
+  }
+
+  // ── Numéro WhatsApp d'un chauffeur ──
+  function editPhone(id, name, current) {
+    const box = document.createElement('div');
+    box.className = 'sheet open'; box.style.cssText = 'background:rgba(15,31,58,.55);display:grid;place-items:end center;transform:none';
+    box.innerHTML = `<div class="card" style="width:100%;max-width:640px;margin:0;border-radius:20px 20px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom))">
+      <b style="font-size:18px">WhatsApp de ${esc(name || 'chauffeur')}</b>
+      <div class="field"><label for="ph-in">Numéro (celui qu'il utilise sur WhatsApp)</label><input id="ph-in" class="in" type="tel" inputmode="tel" placeholder="677 12 34 56" value="${esc(current ? '+' + current : '')}"></div>
+      <div class="acts"><button class="btn b-ghost" data-x>Annuler</button><button class="btn b-amber" data-ok>Enregistrer</button></div></div>`;
+    document.body.appendChild(box);
+    const inp = box.querySelector('#ph-in'); setTimeout(() => inp.focus(), 50);
+    box.querySelector('[data-x]').onclick = () => box.remove();
+    box.onclick = e => { if (e.target === box) box.remove(); };
+    box.querySelector('[data-ok]').onclick = async () => {
+      try {
+        await api('PUT', `/api/followup/drivers/${id}/phone`, { phone: inp.value });
+        const d = S.meta.drivers.find(x => x.id === id); if (d) d.phone = inp.value;
+        box.remove(); toast('Numéro enregistré'); refresh(); if (S.tab === 'settings') renderSettings();
+      } catch (e) { toast(e.message, true); }
+    };
   }
 
   // ═════════════ CONTENEURS ═════════════
@@ -436,6 +458,10 @@
         <label style="display:flex;gap:10px;align-items:center;margin-top:12px;font-weight:700"><input type="checkbox" id="s-ed" ${st.notify_editors ? 'checked' : ''} style="width:20px;height:20px"> Prévenir aussi le bureau (éditeurs)</label>
         <div class="mini">La nuit (22 h – 6 h), les notifications attendent : un seul résumé arrive à 6 h.</div>
       </div>
+      <h2 class="sec">Numéros WhatsApp des chauffeurs</h2>
+      <div class="card" style="padding:4px 14px">${m.drivers.map(d => `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)">
+          <div class="grow"><b>${esc(d.name)}</b>${d.assigned_truck ? ` <span class="mini">· ${esc(d.assigned_truck)}</span>` : ''}<div class="mini" style="margin:2px 0 0;${d.phone ? '' : 'color:var(--red)'}">${d.phone ? esc(d.phone) : 'Pas de numéro'}</div></div>
+          <button class="btn b-ghost" style="min-height:36px;padding:6px 12px;font-size:13px" data-ph="${d.id}">${d.phone ? 'Modifier' : 'Ajouter'}</button></div>`).join('') || '<div class="mini" style="padding:10px 0">Aucun chauffeur actif.</div>'}</div>
       <h2 class="sec">Sorties déjà saisies</h2>
       <div class="card"><div class="mini" style="margin:0 0 8px;font-size:14px">Ajoute au suivi les conteneurs encore dehors (vide pas rendu) saisis par l'agent ces derniers jours, importés en voyage ou non. Les délais partent du moment de l'ajout.</div>
         <div class="row2"><div class="field" style="margin:0"><label>Derniers jours</label><input class="in" id="s-days" inputmode="numeric" value="7"></div>
@@ -446,6 +472,7 @@
       const zones = [...$('main').querySelectorAll('[data-z]')].map(tr => ({ id: +tr.dataset.z, name: tr.querySelector('[data-k=name]').value, keywords: tr.querySelector('[data-k=keywords]').value, unload_hours: tr.querySelector('[data-k=unload_hours]').value, return_hours: tr.querySelector('[data-k=return_hours]').value }));
       try { const r = await api('PUT', '/api/followup/zones', { zones, settings: { en_route_hours: $('s-er').value, grace_hours: $('s-gr').value, notify_editors: $('s-ed').checked } }); S.meta.zones = r.zones; S.meta.settings = r.settings; toast('Réglages enregistrés'); } catch (e) { toast(e.message, true); }
     };
+    $('main').querySelectorAll('[data-ph]').forEach(b => b.onclick = () => { const d = m.drivers.find(x => x.id === +b.dataset.ph); editPhone(d.id, d.name, (d.phone || '').replace(/[^\d]/g, '')); });
     $('s-back').onclick = async () => {
       try { const r = await api('POST', '/api/followup/backfill', { days: $('s-days').value }); toast(r.added ? `${r.added} conteneur(s) ajoutés : voir « À faire »` : 'Aucun nouveau conteneur à ajouter'); refresh(); } catch (e) { toast(e.message, true); }
     };

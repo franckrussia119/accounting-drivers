@@ -141,7 +141,7 @@ function itemView(it) {
     const { leg, link } = linkFor(c, it.kind);
     const name = leg === 'retour' ? c.return_driver_name : c.driver_name;
     const id = leg === 'retour' ? c.return_driver_id : c.driver_id;
-    drv = { leg, name, phone: driverPhone(id), link_path: linkPath(link), text: link ? driverText(c, it.kind, name) : null, needs_return_driver: leg === 'retour' && !c.return_driver_id };
+    drv = { leg, name, driver_id: id || null, phone: driverPhone(id), link_path: linkPath(link), text: link ? driverText(c, it.kind, name) : null, needs_return_driver: leg === 'retour' && !c.return_driver_id };
   }
   return {
     id: it.id, kind: it.kind, ref: it.ref, title: noEmoji(it.title), created_at: it.created_at,
@@ -324,6 +324,17 @@ followupRouter.get('/delays', (req, res) => {
     rows: rows.map(r => ({ ...r, stage_label: STAGES[r.stage], reason_label: REASONS[r.reason_code] || null, due: fmtTs(r.due_ts) })),
     by_driver: by(r => r.driver_name), by_reason: by(r => REASONS[r.reason_code] || 'Motif à saisir'), by_stage: by(r => STAGES[r.stage])
   });
+});
+
+/** Numéro WhatsApp d'un chauffeur (corrigé depuis l'appli Suivi) */
+followupRouter.put('/drivers/:id/phone', (req, res) => {
+  const d = db.prepare('SELECT id, name, phone FROM drivers WHERE id = ?').get(req.params.id);
+  if (!d) return res.status(404).json({ error: 'Chauffeur introuvable.' });
+  const raw = clean(req.body?.phone);
+  if (raw && !waPhone(raw)) return res.status(400).json({ error: 'Numéro invalide : ex. 677 12 34 56 ou +237 677 12 34 56.' });
+  db.prepare('UPDATE drivers SET phone = ? WHERE id = ?').run(raw, d.id);
+  logAudit({ username: req.user.username, role: req.user.role, action: 'UPDATE', entity: 'driver', entity_id: d.id, detail: `Téléphone de ${d.name} : ${d.phone || '—'} → ${raw || '—'}`, ip: req.ip });
+  res.json({ id: d.id, phone: raw, wa: waPhone(raw) });
 });
 
 /** Reprendre dans le suivi les sorties des N derniers jours encore dehors */
