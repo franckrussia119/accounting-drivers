@@ -186,9 +186,21 @@
   const fullLink = p => p ? location.origin + p : '';
 
   // ── WhatsApp ───────────────────────────────────────────────────────────────
+  // Quelle application WhatsApp ouvrir (réglage propre à ce téléphone) : business | normal | ask
+  const WA_KEY = 'ymt-wa-app';
+  const waApp = () => { try { return localStorage.getItem(WA_KEY) || 'business'; } catch (_) { return 'business'; } };
+  const isAndroid = /android/i.test(navigator.userAgent);
   function openWa(phone, text) {
-    const url = `https://wa.me/${phone || ''}?text=${encodeURIComponent(text)}`;
-    const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+    const web = `https://wa.me/${phone || ''}?text=${encodeURIComponent(text)}`;
+    const app = waApp();
+    if (isAndroid && app !== 'ask') {
+      // Android : on force l'application choisie (WhatsApp Business = com.whatsapp.w4b).
+      // Si elle n'est pas installée, Android ouvre le lien wa.me classique.
+      const pkg = app === 'business' ? 'com.whatsapp.w4b' : 'com.whatsapp';
+      location.href = `intent://send?${phone ? 'phone=' + phone + '&' : ''}text=${encodeURIComponent(text)}#Intent;scheme=whatsapp;package=${pkg};S.browser_fallback_url=${encodeURIComponent(web)};end`;
+      return;
+    }
+    const a = document.createElement('a'); a.href = web; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
   }
   async function copy(text) { try { await navigator.clipboard.writeText(text); toast('Copié : collez-le dans WhatsApp'); } catch (_) { toast('Copie impossible sur ce téléphone', true); } }
 
@@ -458,6 +470,15 @@
         <label style="display:flex;gap:10px;align-items:center;margin-top:12px;font-weight:700"><input type="checkbox" id="s-ed" ${st.notify_editors ? 'checked' : ''} style="width:20px;height:20px"> Prévenir aussi le bureau (éditeurs)</label>
         <div class="mini">La nuit (22 h – 6 h), les notifications attendent : un seul résumé arrive à 6 h.</div>
       </div>
+      <h2 class="sec">Application WhatsApp à ouvrir</h2>
+      <div class="card">
+        <div class="seg" id="s-wa" style="grid-template-columns:repeat(3,1fr);margin:0">
+          <button data-v="business" class="${waApp() === 'business' ? 'on' : ''}">Business</button>
+          <button data-v="normal" class="${waApp() === 'normal' ? 'on' : ''}">WhatsApp</button>
+          <button data-v="ask" class="${waApp() === 'ask' ? 'on' : ''}">Me demander</button>
+        </div>
+        <div class="mini">${isAndroid ? 'Les boutons « Envoyer » et « Partager au groupe » ouvrent directement cette application. Réglage enregistré sur ce téléphone.' : 'Sur iPhone, le choix entre WhatsApp et WhatsApp Business n\'est pas possible : c\'est l\'iPhone qui décide. Sur Android, ce réglage fonctionne.'}</div>
+      </div>
       <h2 class="sec">Numéros WhatsApp des chauffeurs</h2>
       <div class="card" style="padding:4px 14px">${m.drivers.map(d => `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)">
           <div class="grow"><b>${esc(d.name)}</b>${d.assigned_truck ? ` <span class="mini">· ${esc(d.assigned_truck)}</span>` : ''}<div class="mini" style="margin:2px 0 0;${d.phone ? '' : 'color:var(--red)'}">${d.phone ? esc(d.phone) : 'Pas de numéro'}</div></div>
@@ -473,6 +494,11 @@
       try { const r = await api('PUT', '/api/followup/zones', { zones, settings: { en_route_hours: $('s-er').value, grace_hours: $('s-gr').value, notify_editors: $('s-ed').checked } }); S.meta.zones = r.zones; S.meta.settings = r.settings; toast('Réglages enregistrés'); } catch (e) { toast(e.message, true); }
     };
     $('main').querySelectorAll('[data-ph]').forEach(b => b.onclick = () => { const d = m.drivers.find(x => x.id === +b.dataset.ph); editPhone(d.id, d.name, (d.phone || '').replace(/[^\d]/g, '')); });
+    $('s-wa').querySelectorAll('button').forEach(b => b.onclick = () => {
+      try { localStorage.setItem(WA_KEY, b.dataset.v); } catch (_) {}
+      $('s-wa').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+      toast(b.dataset.v === 'business' ? 'Les messages s\'ouvriront dans WhatsApp Business' : b.dataset.v === 'normal' ? 'Les messages s\'ouvriront dans WhatsApp' : 'Le téléphone vous demandera quelle application utiliser');
+    });
     $('s-back').onclick = async () => {
       try { const r = await api('POST', '/api/followup/backfill', { days: $('s-days').value }); toast(r.added ? `${r.added} conteneur(s) ajoutés : voir « À faire »` : 'Aucun nouveau conteneur à ajouter'); refresh(); } catch (e) { toast(e.message, true); }
     };
