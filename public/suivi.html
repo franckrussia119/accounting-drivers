@@ -436,11 +436,18 @@
         <label style="display:flex;gap:10px;align-items:center;margin-top:12px;font-weight:700"><input type="checkbox" id="s-ed" ${st.notify_editors ? 'checked' : ''} style="width:20px;height:20px"> Prévenir aussi le bureau (éditeurs)</label>
         <div class="mini">La nuit (22 h – 6 h), les notifications attendent : un seul résumé arrive à 6 h.</div>
       </div>
+      <h2 class="sec">Sorties déjà saisies</h2>
+      <div class="card"><div class="mini" style="margin:0 0 8px;font-size:14px">Ajoute au suivi les conteneurs encore dehors (vide pas rendu) saisis par l'agent ces derniers jours, importés en voyage ou non. Les délais partent du moment de l'ajout.</div>
+        <div class="row2"><div class="field" style="margin:0"><label>Derniers jours</label><input class="in" id="s-days" inputmode="numeric" value="7"></div>
+        <button class="btn b-group" id="s-back" style="align-self:end">Ajouter au suivi</button></div></div>
       <button class="btn b-amber" style="width:100%" id="s-save">Enregistrer les réglages</button>
       <button class="btn b-ghost" style="width:100%;margin-top:10px" id="s-out">Se déconnecter</button>`;
     $('s-save').onclick = async () => {
       const zones = [...$('main').querySelectorAll('[data-z]')].map(tr => ({ id: +tr.dataset.z, name: tr.querySelector('[data-k=name]').value, keywords: tr.querySelector('[data-k=keywords]').value, unload_hours: tr.querySelector('[data-k=unload_hours]').value, return_hours: tr.querySelector('[data-k=return_hours]').value }));
       try { const r = await api('PUT', '/api/followup/zones', { zones, settings: { en_route_hours: $('s-er').value, grace_hours: $('s-gr').value, notify_editors: $('s-ed').checked } }); S.meta.zones = r.zones; S.meta.settings = r.settings; toast('Réglages enregistrés'); } catch (e) { toast(e.message, true); }
+    };
+    $('s-back').onclick = async () => {
+      try { const r = await api('POST', '/api/followup/backfill', { days: $('s-days').value }); toast(r.added ? `${r.added} conteneur(s) ajoutés : voir « À faire »` : 'Aucun nouveau conteneur à ajouter'); refresh(); } catch (e) { toast(e.message, true); }
     };
     $('s-out').onclick = async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.reload(); };
   }

@@ -12,8 +12,8 @@ import { requireRole, logAudit } from '../auth.js';
 import { notifyRoles } from '../lib/push.js';
 import { zones, addEvent } from '../lib/containers.js';
 import {
-  STEP, STEP_ORDER, DOCS, REASONS, STAGES, getContainer, dues, ensureLink, activeLink, linkPath, report, driverText,
-  allowedSteps, nextStep, applyStep, undoStep, assignReturn, docsOf, missingDocs, waPhone, fmtTs, fuSettings, tick
+  STEP, STEP_ORDER, DOCS, REASONS, STAGES, getContainer, createItem, dues, ensureLink, activeLink, linkPath, report, driverText,
+  allowedSteps, nextStep, applyStep, undoStep, assignReturn, docsOf, missingDocs, waPhone, fmtTs, fuSettings, tick, backfillFollowup
 } from '../lib/followup.js';
 
 export const publicLinkRouter = express.Router();
@@ -324,6 +324,27 @@ followupRouter.get('/delays', (req, res) => {
     rows: rows.map(r => ({ ...r, stage_label: STAGES[r.stage], reason_label: REASONS[r.reason_code] || null, due: fmtTs(r.due_ts) })),
     by_driver: by(r => r.driver_name), by_reason: by(r => REASONS[r.reason_code] || 'Motif à saisir'), by_stage: by(r => STAGES[r.stage])
   });
+});
+
+/** Reprendre dans le suivi les sorties des N derniers jours encore dehors */
+followupRouter.post('/backfill', requireRole('superadmin', 'editor'), (req, res) => {
+  const n = backfillFollowup(parseInt(req.body?.days, 10) || 7, req.user.username);
+  logAudit({ username: req.user.username, role: req.user.role, action: 'UPDATE', entity: 'container', detail: `Suivi : ${n} conteneur(s) repris (${req.body?.days || 7} derniers jours)`, ip: req.ip });
+  res.json({ added: n });
+});
+
+/** Ajouter un conteneur précis au suivi (bureau) */
+followupRouter.post('/containers/:id/follow', (req, res) => {
+  const c = getContainer(req.params.id);
+  if (!c) return res.status(404).json({ error: 'Conteneur introuvable.' });
+  if (['restitue', 'annule'].includes(c.status)) return res.status(409).json({ error: 'Conteneur déjà clos.' });
+  if (c.followup) return res.json({ ok: true, already: true });
+  db.prepare('UPDATE containers SET followup = 1, fu_base_ts = ? WHERE id = ?').run(new Date().toISOString(), c.id);
+  const after = getContainer(c.id);
+  ensureLink(after, 'aller', req.user.username);
+  createItem(after, 'depart', 'depart', `Sortie à suivre : ${after.truck_code || ''} · ${first(after.driver_name) || 'chauffeur ?'} → ${after.client_name || '—'}`, null, 1);
+  addEvent(c.id, 'info', 'Ajouté au suivi chauffeurs par le bureau.', req.user.username);
+  res.json({ ok: true });
 });
 
 /** Forcer un contrôle (test) */

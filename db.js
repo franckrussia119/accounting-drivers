@@ -517,7 +517,7 @@ export function initDatabase() {
   for (const [c, t] of [['goods', 'TEXT'], ['client_town', 'TEXT'], ['zone_id', 'INTEGER'], ['followup', 'INTEGER DEFAULT 0'],
     ['exit_ts', 'TEXT'], ['departed_at', 'TEXT'], ['departed_ts', 'TEXT'], ['delivered_ts', 'TEXT'], ['unloaded_ts', 'TEXT'], ['empty_ts', 'TEXT'], ['returned_ts', 'TEXT'],
     ['return_driver_id', 'INTEGER'], ['return_driver_name', 'TEXT'], ['return_truck_code', 'TEXT'], ['return_advance_id', 'INTEGER'], ['return_assigned_at', 'TEXT'],
-    ['last_step_ts', 'TEXT'], ['last_step_by', 'TEXT'], ['last_step_prev', 'TEXT']]) migrateAddColumnIfMissing('containers', c, t);
+    ['last_step_ts', 'TEXT'], ['last_step_by', 'TEXT'], ['last_step_prev', 'TEXT'], ['fu_base_ts', 'TEXT']]) migrateAddColumnIfMissing('containers', c, t);
   seedZones();
   if (!getSetting('det_bl_seed')) { // une seule fois : MEDU… = BL MSC
     try { db.prepare(`UPDATE shipping_lines SET bl_prefixes = 'MEDU' WHERE name = 'MSC' AND bl_prefixes IS NULL`).run(); db.prepare(`INSERT OR REPLACE INTO app_settings (key, value, updated_by) VALUES ('det_bl_seed', '1', 'system')`).run(); } catch (_) {}

@@ -339,6 +339,7 @@
               ${isSuper() ? '<button class="btn btn-secondary btn-sm" id="dr-admin">Clôture sans photo…</button>' : ''}</div>
             </div></div>` : ''}
           ${c.status === 'restitue' && isSuper() ? '<button class="btn btn-secondary btn-sm" id="dr-undo" style="margin-bottom:1rem">Annuler la restitution</button>' : ''}
+          ${open && canWrite() && !c.followup ? '<button class="btn btn-secondary btn-sm" id="dr-follow" style="margin-bottom:1rem">Suivre dans l\'appli Suivi (lien chauffeur)</button>' : ''}
           ${c.docs && Object.keys(c.docs).length ? `<div class="det-sec"><h5>Documents du chauffeur</h5><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem">${Object.keys(DOCL).map(k => c.docs[k] ? `<a href="${esc(c.docs[k])}" target="_blank" rel="noopener" style="display:block;border:1px solid var(--border-color);border-radius:8px;overflow:hidden;text-decoration:none;color:var(--text-main);font-size:.72rem;text-align:center">${/\.pdf$/i.test(c.docs[k]) ? '<div style="padding:1.2rem 0">PDF</div>' : `<img src="${esc(c.docs[k])}" alt="${DOCL[k]}" style="width:100%;height:90px;object-fit:cover;display:block">`}<div style="padding:.25rem">${DOCL[k]}</div></a>` : `<div style="border:1px dashed var(--border-color);border-radius:8px;font-size:.72rem;color:var(--text-muted);display:grid;place-items:center;min-height:110px;text-align:center;padding:.3rem">${DOCL[k]}<br>manquant</div>`).join('')}</div></div>` : ''}
           ${c.delays && c.delays.length ? `<div class="det-sec"><h5>Retards du chauffeur</h5><ul class="det-events">${c.delays.map(x => `<li><b>${esc(STAGEL[x.stage] || x.stage)}</b> · ${esc(x.driver_name || '')}<small>${x.reason_code ? 'Motif : ' + esc(REASONL[x.reason_code] || x.reason_code) + (x.note ? ' — ' + esc(x.note) : '') : 'Motif à saisir dans l\'appli Suivi'}</small></li>`).join('')}</ul></div>` : ''}
           <div class="det-sec"><h5>Historique</h5><ul class="det-events">${(c.events || []).map(e => `<li>${esc(e.detail || e.event)}<small>${esc(dFr(e.event_date))}${e.username ? ' · ' + esc(e.username) : ''}</small></li>`).join('') || '<li>—</li>'}</ul></div>
@@ -404,6 +405,9 @@
         const reason = prompt('Clôture sans photo EIR (ex : rendu avant la v4.33, EIR papier au classeur). Motif :');
         if (!reason) return;
         try { await reload(await api('POST', `/api/containers/${id}/admin-close`, { reason, return_date: g('#dr-date').value, eir_number: g('#dr-eir').value.trim() || undefined })); toast('Conteneur clôturé', 'success'); } catch (e) { toast(e.message, 'danger'); }
+      };
+      if (g('#dr-follow')) g('#dr-follow').onclick = async () => {
+        try { await api('POST', `/api/followup/containers/${id}/follow`); toast('Ajouté au suivi : envoyez le lien depuis l\'appli Suivi', 'success'); await reload(); } catch (e) { toast(e.message, 'danger'); }
       };
       if (g('#dr-undo')) g('#dr-undo').onclick = async () => {
         if (!confirm('Annuler la restitution ? Le compteur reprend.')) return;
